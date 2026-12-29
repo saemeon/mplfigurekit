@@ -478,3 +478,56 @@ def test_hidden_axis_lines_take_no_room_in_a_panel():
     (title,) = [t for t in fig.findobj(Text) if t.get_text() == "Title"]
     title = title.get_window_extent()
     assert title.y0 - ax.get_window_extent().y1 < 10
+
+
+def test_the_row_of_the_axes_does_not_follow_the_axes():
+    widths = []
+    for within in ("figure", "axes"):
+        fig, (ax,) = make(mfk.Theme(within=within, body=Row(["axes"])))
+        fig.set_title("Title")
+        fig.canvas.draw()
+        widths.append(ax.get_window_extent().width)
+    assert widths[1] == pytest.approx(widths[0], abs=0.1)
+
+
+def test_titles_of_panels_with_and_without_labels_are_in_line():
+    theme = mfk.Theme(panel=["title", "axes"], panel_pad=6)
+    fig, axs = make(theme, shape=(1, 2), sharey=True)
+    for ax in axs:
+        ax.set_title("Title")
+        ax.set_ylim(0, 1)  # the uppermost label is at the corner
+    fig.canvas.draw()
+    texts = [t for t in fig.findobj(Text) if t.get_text() == "Title"]
+    assert [t.get_window_extent().y0 for t in texts] == pytest.approx(
+        [axs[0].get_window_extent().y1 + 6] * 2
+    )
+
+
+def test_the_axes_alone_keep_the_margin_without_any_item():
+    fig, (ax,) = make(mfk.Theme(body=Row("axes"), margin=(40, 30, 20, 10)), None)
+    fig.subplots_adjust(0, 0, 1, 1)
+    ax.axis("off")
+    fig.canvas.draw()
+    assert ax.get_window_extent().extents == pytest.approx([40, 30, 412, 278])
+
+
+def test_a_space_at_the_end_of_a_panel_takes_room():
+    tops = []
+    for space in ([], [Space(50)]):
+        fig, (ax,) = make(mfk.Theme(panel=[*space, "title", "axes"]))
+        ax.set_title("Title")
+        fig.canvas.draw()
+        tops.append(ax.get_window_extent().y1)
+    assert tops[0] - tops[1] == pytest.approx(50, abs=0.1)
+
+
+def test_aligned_axes_keep_the_lower_margin_without_a_footer():
+    theme = mfk.Theme(margin=(10, 50, 10, 10), align_axes=True)
+    fig, (ax,) = make(theme)
+    fig.set_title("Title")
+    fig.canvas.draw()
+    # the constrained layout keeps 3 points more
+    assert ax.get_tightbbox().y0 == pytest.approx(53, abs=0.1)
+    fig.set_source("Bank")
+    fig.canvas.draw()
+    assert place(fig, "source", "footer")[1] == pytest.approx(50)

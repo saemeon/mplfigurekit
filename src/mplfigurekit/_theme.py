@@ -68,8 +68,9 @@ class Theme:
         figure, the outer edges of the axes, or those of the axes with their labels. A
         `Row` can have its own.
     align_axes : bool
-        If True, the axes with their labels keep the left and the right margin too. It
-        needs the constrained or the tight layout, and a header or a footer.
+        If True, the axes with their labels keep the margins too. It needs the
+        constrained or the tight layout, and an item in the header or the footer.
+        ``body=Row("axes")`` does the same without these.
     logo : path-like or array, optional
         Image for one corner, e.g. a PNG file, or an array as `matplotlib.pyplot.imread`
         returns it.
@@ -131,8 +132,7 @@ class Theme:
     @property
     def margins(self) -> tuple[float, ...]:
         """The margins as (left, bottom, right, top)."""
-        margin = self.margin
-        return (margin,) * 4 if isinstance(margin, int | float) else tuple(margin)
+        return _items.get_sides(self.margin)
 
     @property
     def pads(self) -> tuple[float, ...]:

@@ -12,7 +12,19 @@ import itertools
 import math
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from ._items import AXES, SIDES, Col, Line, Row, Space, Text, as_list, get_names
+from ._items import (
+    AXES,
+    SIDES,
+    Col,
+    Image,
+    Line,
+    Row,
+    Space,
+    Text,
+    as_list,
+    get_names,
+    get_sides,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -55,8 +67,8 @@ class Inset(NamedTuple):
     @classmethod
     def around(cls, item: Any, margin: Inset, point: float) -> Inset:
         """Return the inset of *item*: its pad, or the margin where that is larger."""
-        pad = item.pad * point
-        return cls(*(max(pad, distance) for distance in margin))
+        pads = get_sides(item.pad)
+        return cls(*(max(pad * point, m) for pad, m in zip(pads, margin, strict=True)))
 
 
 _NO_INSET = Inset()
@@ -180,7 +192,9 @@ class Arranger:
             if row == AXES:
                 insets.append(region.axes_margin)
                 continue
-            within = getattr(row, "within", None) or region.within
+            # what holds the axes cannot follow them
+            follows = getattr(row, "within", None) or region.within
+            within = "figure" if self.has_axes(row) else follows
             margin = region.margin
             left, right = region.sides.get(within, (margin.left, margin.right))
             top = margin.top if shown and number == shown[0] else 0
@@ -189,7 +203,7 @@ class Arranger:
         return self.stack(rows, region.box.width, insets)
 
     def is_shown(self, item: Any) -> bool:
-        """Return whether *item* holds something that takes room."""
+        """Return whether *item* holds something that takes height."""
         return self.has_axes(item) or self.measure(item, math.inf).height > 0
 
     @staticmethod
@@ -214,7 +228,7 @@ class Arranger:
             inset = Inset.around(item, margin, point)
             sides = inset.left + inset.right
             size = self.measure(item.children, max(width - sides, 0))
-            if not size.height and not self.has_axes(item):
+            if not (size.height or size.width or self.has_axes(item)):
                 return Size()
             return Size(
                 size.width + sides,
@@ -227,8 +241,11 @@ class Arranger:
                 return Size(item.length * point, thickness, thickness)
             # without a limit, a line needs no room
             return Size(width if math.isfinite(width) else 0, thickness, thickness)
+        if isinstance(item, Image):
+            height = item.height * point
+            return Size(item.width * point, height, height)
         if isinstance(item, Space):
-            return Size(0, (item.height or 0) * point, 0)
+            return Size(item.width * point, (item.height or 0) * point, 0)
         if isinstance(item, Text):
             return self.measure(item.name, width)
         if isinstance(item, str):
@@ -279,7 +296,9 @@ class Arranger:
         gap = self.get_column_gap(row)
         pairs = list(zip(row.cols, sizes, strict=True))
         cells = [(s.width + gap) / col.share for col, s in pairs if col.share]
-        others = sum(s.width + gap for col, s in pairs if not col.share and s.height)
+        others = sum(
+            s.width + gap for col, s in pairs if not col.share and (s.height or s.width)
+        )
         if others:
             cells.append(others / (1 - sum(col.share for col in row.cols)))
         return max(max(cells, default=0) - gap, 0)
@@ -361,9 +380,10 @@ class Arranger:
         # places in each row, whatever the number of columns
         cells = [col.share * (width + gap) for col in cols]
         needs = {
-            i: self.measure(col, math.inf).width
+            i: size.width
             for i, col in enumerate(cols)
-            if not col.share and self.is_shown(col)
+            if not col.share
+            and ((size := self.measure(col, math.inf)).width or self.is_shown(col))
         }
         rest = width + gap - sum(cells) - gap * len(needs)
         if sum(needs.values()) <= rest + _TINY:
@@ -429,7 +449,7 @@ class Arranger:
                 self.place_cols(item, inner, limits)
             else:
                 self.place(item.children, inner, SIDES[item.align], limits)
-        elif isinstance(item, str | Text | Line):
+        elif isinstance(item, str | Text | Line | Image):
             size = self.measure(item, box.width)
             if item == AXES:
                 self.result.append(Placed(AXES, box, box.width, side, limits))

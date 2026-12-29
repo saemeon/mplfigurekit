@@ -76,6 +76,10 @@ plt.show()
 3. **Fill them.** `fig.set_title`, `fig.set_text("date", ...)`, `fig.set_logo` and `fig.legend` set the content, in any order. What a figure does not have takes no room, except a column with a width.
 4. **Draw on them.** `fig.header.transform` and `fig.header["title"].transform` are matplotlib transforms, for a coloured band, a badge or anything else.
 
+`Frame` puts such rows around any other box, e.g. an image or a table, in a figure of plain matplotlib.
+
+Distances count from the line of a text, not from its letters. For a tight design, a `gap` can be negative.
+
 ## Sizes and room
 
 - Distances, line widths and lengths are in points: `margin`, `gap`, `column_gap` and `pad` of the `Theme`, and `gap` of one `Row` or `Line`.

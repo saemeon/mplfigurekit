@@ -12,3 +12,6 @@ Gotchas, quirks and "deliberate, not a bug". Curated: rewrite entries as things 
 - A cell of a row is a column and the gap behind it. So columns of the same width have the same place in each row, whatever the number of columns.
 - `_boxes` knows nothing of matplotlib: it turns items and the sizes of the leaves into boxes. All axes together are one leaf without a size of its own, and it gets what is left. How several axes share that room stays with matplotlib. `_panel` uses the same arranger around an axes that is placed already.
 - What follows the axes (`within`, the items of a panel) also changes their room. `_layout.update` then runs the layout engine itself, until nothing moves. Otherwise the engine runs once, in the draw of matplotlib.
+- The vertical room of a panel leaves out the labels of the y axis. The uppermost one reaches over the edge of the axes, and only the first panel of a row may have labels: the titles would not be in line.
+- `Frame` arranges itself in `get_window_extent` and in `draw`, so its texts have no place that must hold in between.
+- Text widths jump with matplotlib's default hinting at a low dpi. Set `text.hinting` to `no_hinting` before comparing pictures pixel by pixel.

@@ -7,15 +7,18 @@ The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - `Theme.body`: items beside, above or below the axes, e.g. a column with the title at its top and the source at its end. The axes are the item `"axes"`. `Figure.body` is its place.
 - `Theme.panel`: rows above and below each axes, filled with `Axes.set_title`, `Axes.set_text` and `Axes.legend`, with `Theme.panel_pad` as the distance.
-- `facecolor` and `pad` of a `Row` and a `Col`, for a coloured block.
+- `facecolor` and `pad` of a `Row` and a `Col`, for a coloured block. The pad is one number or one for each side.
 - `Col(width="auto")`: a column as wide as its children.
 - `within="axes"` or `"labels"` of a `Theme` and a `Row`: rows that start and end with the axes.
-- `Space`: a distance in a column, or all the height that is left.
+- `Space`: a distance in points, or all the height that is left in a column.
 - `column_gap` of a `Row`.
+- `Frame`: an artist with rows above and below any box, e.g. that of a table, in any figure of matplotlib.
+- `Image`: an item with an image, e.g. an icon or a second logo.
 
 ### Changed
 - The default rows leave out what has a place elsewhere, instead of an error.
 - A header or a footer of lines alone is shown if the figure has any item.
+- With `align_axes=True`, the axes also keep the upper margin without a header, and the lower one without a footer.
 - Python 3.11 and matplotlib 3.10 are enough.
 
 ## [0.1.0] - 2026-12-29

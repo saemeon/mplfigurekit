@@ -7,13 +7,16 @@ their leaves are the texts, the logo, the legend, lines, spaces and the axes.
 from __future__ import annotations
 
 import dataclasses
+import functools
 from collections.abc import Iterator, Sequence
 from typing import Any, Literal
 
 import matplotlib.text
+import numpy as np
 from matplotlib import cbook
 from matplotlib.colors import is_color_like
 from matplotlib.font_manager import FontProperties
+from matplotlib.image import imread
 
 AXES = "axes"
 OTHERS = ("logo", "legend", AXES)
@@ -78,18 +81,56 @@ class Line:
     gap: float | None = None
 
 
+@dataclasses.dataclass(frozen=True, eq=False)
+class Image:
+    """Image, e.g. an icon of a licence or a second logo.
+
+    Parameters
+    ----------
+    image : path-like or array
+        Image file, or pixels as `matplotlib.pyplot.imread` returns them.
+    height : float
+        Height in points; the width follows.
+    gap : float, optional
+        Distance to the item above, in points. If None, that of the theme.
+    """
+
+    image: Any
+    height: float = 20
+    gap: float | None = None
+
+    @functools.cached_property
+    def pixels(self) -> np.ndarray:
+        """The image as an array of rows and columns with their colours."""
+        given = self.image
+        pixels = np.asarray(given if hasattr(given, "shape") else imread(given))
+        if pixels.ndim == 2:  # grey, which matplotlib would draw with a colormap
+            pixels = np.stack([pixels] * 3, axis=-1)
+        return pixels
+
+    @property
+    def width(self) -> float:
+        """Width in points."""
+        rows, columns = self.pixels.shape[:2]
+        return self.height * columns / rows
+
+
 @dataclasses.dataclass(frozen=True)
 class Space:
-    """Empty space between two items of a `Col`.
+    """Empty space.
 
     Parameters
     ----------
     height : float, optional
-        Height in points. If None, all the height that is left, so that what follows is
-        at the lower end of the column.
+        Height in points. If None, all the height that is left in the column, so that
+        what follows is at its lower end.
+    width : float
+        Width in points, e.g. for a bar of colour:
+        ``Col(Space(width=4), width="auto", facecolor="C0")``.
     """
 
     height: float | None = None
+    width: float = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -100,7 +141,7 @@ class Col:
     ----------
     children : item or list of items
         An item is the name of a text or a `Text`, ``"logo"``, ``"legend"``, ``"axes"``,
-        a `Line`, a `Space`, a `Row` or a `Col`. Without children, the column is empty
+        a `Line`, an `Image`, a `Space`, a `Row` or a `Col`. Without children, the column is empty
         and as wide as *width*.
     width : float or "auto", optional
         Twelfths of the row, e.g. 6 for its half, or ``"auto"`` for the width of the
@@ -110,7 +151,7 @@ class Col:
         Horizontal place of the children in the column.
     facecolor : color, optional
         Colour behind the column, over the whole height of its row.
-    pad : float
+    pad : float or (left, bottom, right, top)
         Distance of the children from the edges of the column, in points.
     """
 
@@ -119,7 +160,7 @@ class Col:
     width: float | Literal["auto"] | None = None
     align: Literal["left", "center", "right"] = "left"
     facecolor: Any = None
-    pad: float = 0
+    pad: float | tuple[float, float, float, float] = 0
 
     def __post_init__(self) -> None:
         """Check the values, so that a typo shows here and not in a chart."""
@@ -166,7 +207,7 @@ class Row:
     facecolor : color, optional
         Colour behind the row, over all the width there is. A row of the theme reaches
         the edges of the figure, since the margins are inside of it.
-    pad : float
+    pad : float or (left, bottom, right, top)
         Distance of the columns from the edges of the row, in points. Where the figure
         has a margin, the larger one of the two counts.
     """
@@ -178,7 +219,7 @@ class Row:
     va: Literal["baseline", "top", "center", "bottom"] = "baseline"
     within: Literal["figure", "axes", "labels"] | None = None
     facecolor: Any = None
-    pad: float = 0
+    pad: float | tuple[float, float, float, float] = 0
 
     def __post_init__(self) -> None:
         """Check the values, so that a typo shows here and not in a chart."""
@@ -214,20 +255,29 @@ def _check_choice(name: str, value: str, known: tuple[str, ...]) -> None:
 def _check_block(item: Row | Col) -> None:
     if item.facecolor is not None and not is_color_like(item.facecolor):
         raise ValueError(f"facecolor: {item.facecolor!r} is not a color")
-    if item.pad < 0:
-        raise ValueError(f"pad: {item.pad!r}; use 0 or more")
+    pads = get_sides(item.pad)
+    if len(pads) != 4 or min(pads) < 0:
+        raise ValueError(
+            f"pad: {item.pad!r}; use a number or (left, bottom, right, top), 0 or more"
+        )
+
+
+def get_sides(distance: float | Sequence[float]) -> tuple[float, ...]:
+    """Return *distance* for the left, the bottom, the right and the top."""
+    if isinstance(distance, int | float):
+        return (distance,) * 4
+    return tuple(distance)
 
 
 def as_list(items: Any) -> Sequence[Any]:
     """Return *items* as a list, also if it is a single one."""
-    return (
-        [items] if isinstance(items, str | Text | Line | Space | Row | Col) else items
-    )
+    single = str | Text | Line | Image | Space | Row | Col
+    return [items] if isinstance(items, single) else items
 
 
 def get_leaves(items: Any) -> Iterator[Any]:
     """Yield the leaves in *items*; raise a TypeError for what is no item."""
-    if isinstance(items, str | Text | Line | Space):
+    if isinstance(items, str | Text | Line | Image | Space):
         yield items
     elif isinstance(items, Row | Col):
         yield from get_leaves(items.children)
@@ -236,8 +286,8 @@ def get_leaves(items: Any) -> Iterator[Any]:
             yield from get_leaves(item)
     else:
         raise TypeError(
-            f"{items!r} is not a name, a Text, a Row, a Col, a Line, a Space or a list "
-            "of these"
+            f"{items!r} is not a name, a Text, a Row, a Col, a Line, an Image, a Space "
+            "or a list of these"
         )
 
 
@@ -258,11 +308,14 @@ def scale(item: Any, factor: float) -> Any:
         return [scale(child, factor) for child in item]
     changes: dict[str, Any] = {
         name: value * factor
-        for name in ("linewidth", "length", "height", "gap", "column_gap", "pad")
+        for name in ("linewidth", "length", "height", "gap", "column_gap")
         if (value := getattr(item, name, None)) is not None
     }
+    if isinstance(item, Space):
+        changes["width"] = item.width * factor
     if isinstance(item, Row | Col):
         changes["children"] = scale(item.children, factor)
+        changes["pad"] = tuple(side * factor for side in get_sides(item.pad))
     return dataclasses.replace(item, **changes)
 
 

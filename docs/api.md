@@ -1,6 +1,6 @@
 # API reference
 
-Every name of the first four sections is importable from `mplfigurekit`.
+Every name of the first five sections is importable from `mplfigurekit`.
 
 ```{eval-rst}
 .. currentmodule:: mplfigurekit
@@ -21,7 +21,15 @@ Every name of the first four sections is importable from `mplfigurekit`.
 .. autoclass:: Col
 .. autoclass:: Text
 .. autoclass:: Line
+.. autoclass:: Image
 .. autoclass:: Space
+```
+
+## Around any box
+
+```{eval-rst}
+.. autoclass:: Frame
+   :members: set_text, get_text
 ```
 
 ## Look and distances

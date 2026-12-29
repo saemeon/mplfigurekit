@@ -70,8 +70,9 @@ def update(
     shown = {name: artist for name, artist in items.items() if artist.get_visible()}
     header = get_filled(theme.get_rows("header"), shown)
     footer = get_filled(theme.get_rows("footer"), shown)
-    # without any item, a figure is that of matplotlib
-    body = theme.body if shown else _items.AXES
+    # without the items that it waits for, a figure is that of matplotlib
+    waits = set(_items.get_names(theme.body)) - {_items.AXES}
+    body = theme.body if shown or not waits else _items.AXES
     rows = [*header, body, *footer]
     # Rows can follow the axes, and the items of a panel break by its width. Both
     # change the room of the axes in turn, so it is repeated until nothing moves.
@@ -149,7 +150,10 @@ def _arrange(
     region = _boxes.Region(
         box=_boxes.Box(*_artists.whole_figure(fig).extents),
         margin=margin,
-        axes_margin=margin._replace(bottom=0, top=0)
+        axes_margin=margin._replace(
+            bottom=margin.bottom if rows[-1] == _items.AXES else 0,
+            top=margin.top if rows[0] == _items.AXES else 0,
+        )
         if theme.align_axes and items and _is_laid_out(fig)
         else _boxes.Inset(),
         sides=sides,
@@ -233,7 +237,9 @@ def _set_places(
         for place in band._places.values():
             place._set(Bbox([[whole.x0, edge], [whole.x1, edge]]), whole)
     for part in frame.result:
-        if isinstance(part, _boxes.Block) or isinstance(part.item, _items.Line):
+        if isinstance(part, _boxes.Block):
+            continue
+        if isinstance(part.item, _items.Line | _items.Image):
             continue
         name = part.item if isinstance(part.item, str) else part.item.name
         band = next(band for band in bands if name in band._names)

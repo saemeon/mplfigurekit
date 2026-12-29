@@ -10,6 +10,7 @@ import matplotlib.axes
 import matplotlib.figure
 from matplotlib import cbook
 from matplotlib.text import Text
+from matplotlib.transforms import Bbox
 
 from . import _adopt, _artists, _items, _layout, _panel, _places
 from ._theme import Theme
@@ -116,8 +117,9 @@ class Axes(matplotlib.axes.Axes):
 
     def get_tightbbox(self, renderer: Any = None, *args: Any, **kwargs: Any) -> Any:
         """Return the box of the axes with its labels and its items."""
-        self._place_panel(renderer)
-        return super().get_tightbbox(renderer, *args, **kwargs)
+        panel = self._place_panel(renderer)
+        box = super().get_tightbbox(renderer, *args, **kwargs)
+        return Bbox.union([box, panel]) if box and panel else box
 
     def _get_figure_theme(self) -> Theme:
         # an axes can be in a figure of matplotlib, e.g. through its class alone
@@ -128,7 +130,7 @@ class Axes(matplotlib.axes.Axes):
         is_colorbar = self.get_label() == "<colorbar>"
         return [] if rows is None or is_colorbar else list(_items.get_names(rows))
 
-    def _place_panel(self, renderer: Any) -> None:
+    def _place_panel(self, renderer: Any) -> Bbox | None:
         names = self._get_panel_names()
         items: dict[str, Any] = {
             name: text for name, text in _get_texts(self).items() if name in names
@@ -137,7 +139,7 @@ class Axes(matplotlib.axes.Axes):
         if "legend" in names and hasattr(legend, "_mfk_free_columns"):
             items["legend"] = legend
         items = {name: item for name, item in items.items() if item.get_visible()}
-        _panel.place(self, items, self._get_figure_theme(), renderer)
+        return _panel.place(self, items, self._get_figure_theme(), renderer)
 
 
 class _AddStyled:

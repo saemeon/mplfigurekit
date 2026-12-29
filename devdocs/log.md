@@ -37,3 +37,9 @@ Five charts and two tables, at the size of the original, local and untracked in 
 
 ## [2026-12-29] decision | Python 3.11 and matplotlib 3.10
 The floors of mpltablekit, so that it can use the kit (owner). Below 3.10, `Artist.get_figure` has no `root`, which the core uses everywhere. Before 3.11, matplotlib measures letters in whole pixels, so a window and a PDF differ by up to 2.6 points in a header of seven rows; two tests allow 3.
+
+## [2026-12-29] finding | 20 charts and 20 tables copied
+33 more designs, local and untracked in mpl-brandpacker, with their fonts: 24 charts and tables of official sources, the others imitations or gallery examples. Nearly all measured boxes are within 3 pixels. They showed five faults, all mended with tests: `within` of the theme shrank a body that is a row; titles of panels with and without labels were not in line; hidden axis lines took room in a panel; a space at the end of a panel took none; aligned axes ignored the margin on a side without a band. And three gaps, closed: images (`Image`), distances of one side (`pad`), a bar with a width in points (`Space(width=...)`).
+
+## [2026-12-29] decision | Frame, an artist around any box
+For mpltablekit, whose table is narrower than its axes and stands in figures of plain matplotlib. An artist, not a function: it is arranged when it is measured, so a layout engine sees wrapped texts at once, and no position must hold between two draws. A panel uses the same function.

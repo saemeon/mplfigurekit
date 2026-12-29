@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import matplotlib.text
 import numpy as np
-from matplotlib.image import BboxImage, imread
+from matplotlib.image import BboxImage
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 from matplotlib.offsetbox import VPacker
@@ -17,10 +17,11 @@ from matplotlib.transforms import Bbox, IdentityTransform
 
 from ._boxes import Block, Placed, Size
 from ._items import AXES, Line
+from ._items import Image as ImageItem
 from ._items import Text as TextItem
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from matplotlib.backend_bases import RendererBase
 
@@ -42,43 +43,43 @@ class Text(matplotlib.text.Text):
         return self.line_width * cast("Any", self.get_figure(root=True)).dpi / 72
 
 
-class Logo(BboxImage):
-    """Image with the height of a theme."""
+class Image(BboxImage):
+    """The image of an item, in the box that it gets."""
 
-    def __init__(self, image: Any, theme: Theme) -> None:
+    def __init__(self, item: ImageItem) -> None:
         # `resample` averages all pixels of a large image, also when it is made smaller
         super().__init__(
             self.get_box, interpolation="auto", resample=True, origin="upper"
         )
-        pixels = np.asarray(image if hasattr(image, "shape") else imread(image))
-        if pixels.ndim == 2:  # grey, which matplotlib would draw with a colormap
-            pixels = np.stack([pixels] * 3, axis=-1)
-        self.set_data(pixels)
-        self.theme = theme
         self.box = Bbox.unit()
+        self.item = item
+        self.set_data(item.pixels)
 
-    @property
-    def height(self) -> float:
-        """Height in points."""
-        return self.theme.logo_height
-
-    @property
-    def width(self) -> float:
-        """Width in points."""
-        rows, columns = cast("Any", self.get_array()).shape[:2]
-        return self.height * columns / rows
+    def set_item(self, item: ImageItem) -> None:
+        """Show the image of *item*."""
+        if item is not self.item:
+            self.item = item
+            self.set_data(item.pixels)
 
     def get_box(self, _renderer: RendererBase | None = None) -> Bbox:
-        """Return the place of the logo, in pixels."""
+        """Return the place of the image, in pixels."""
         return self.box
 
     def can_composite(self) -> bool:
-        """Return that the logo is not merged with other images, which resamples it."""
+        """Return that it is not merged with other images, which resamples it."""
         return False
 
     def _check_unsampled_image(self) -> bool:
         # a PDF or an SVG file gets the full resolution
         return True
+
+
+class Logo(Image):
+    """Logo of a figure, with the height of its theme."""
+
+    def __init__(self, image: Any, theme: Theme) -> None:
+        super().__init__(ImageItem(image, theme.logo_height))
+        self.theme = theme
 
 
 def whole_figure(fig: Any) -> Bbox:
@@ -94,8 +95,8 @@ def fit(artist: Any, width: float, renderer: RendererBase) -> Size:
     """Fit *artist* into *width* pixels, if it can break into lines; return its size."""
     point = artist.get_figure(root=True).dpi / 72
     if isinstance(artist, Logo):
-        height = artist.height * point
-        return Size(artist.width * point, height, height)
+        height = artist.item.height * point
+        return Size(artist.item.width * point, height, height)
     if isinstance(artist, Legend):
         _fit_columns(artist, width, renderer)
         box = artist.get_window_extent(renderer)
@@ -120,11 +121,13 @@ def draw_on(
 ) -> set[str]:
     """Bring the artists of *items* to their boxes, in pixels.
 
-    Lines and blocks are made on *owner*, a figure or an axes, and used again at the next
-    draw. Returns the names of the items that reach over their limits.
+    Lines, blocks and images are made on *owner*, e.g. a figure or an axes, and used again
+    at the next draw. Returns the names of the items that reach over their limits.
     """
     hide(owner)
-    lines, blocks = (_get_made(owner, kind) for kind in (Line2D, Rectangle))
+    lines, blocks, images = (
+        _get_made(owner, make) for make in (_make_line, _make_block, _make_image)
+    )
     too_wide = set()
     for part in result:
         if isinstance(part, Block):
@@ -137,6 +140,11 @@ def draw_on(
             line, middle = next(lines), (box.y0 + box.y1) / 2
             line.set_data([box.x0, box.x1], [middle, middle])
             line.set(linewidth=item.linewidth, color=item.color, visible=True)
+        elif isinstance(item, ImageItem):
+            image = next(images)
+            image.set_item(item)
+            image.box = Bbox.from_extents(*box)
+            image.set_visible(True)
         elif item != AXES:
             name = item.name if isinstance(item, TextItem) else item
             _put(items[name], part, renderer)
@@ -146,7 +154,7 @@ def draw_on(
 
 
 def hide(owner: Any) -> None:
-    """Hide the lines and the blocks of the last draw."""
+    """Hide the lines, the blocks and the images of the last draw."""
     for artist in owner.__dict__.get("_mfk_made", ()):
         artist.set_visible(False)
 
@@ -168,19 +176,30 @@ def _put(artist: Any, part: Placed, renderer: RendererBase) -> None:
         artist.box = Bbox.from_extents(*box)
 
 
-def _get_made(owner: Any, kind: type) -> Iterator[Any]:
-    """Yield the lines or the blocks of the last draw, and make further ones."""
+def _make_line() -> Line2D:
+    return Line2D([], [], solid_capstyle="butt", transform=IdentityTransform())
+
+
+def _make_block() -> Rectangle:
+    return Rectangle(
+        (0, 0), 0, 0, linewidth=0, zorder=_BLOCK_ZORDER, transform=IdentityTransform()
+    )
+
+
+def _make_image() -> Image:
+    return Image(ImageItem(np.zeros((1, 1, 3))))
+
+
+def _get_made(owner: Any, make: Callable[[], Any]) -> Iterator[Any]:
+    """Yield what *make* made for *owner* in the last draw, and make further ones."""
     # clear() of the owner drops them, so they are looked up in it
     alive = set(owner.get_children())
     made = [a for a in owner.__dict__.get("_mfk_made", ()) if a in alive]
     owner.__dict__["_mfk_made"] = made
-    yield from [artist for artist in made if isinstance(artist, kind)]
+    yield from [artist for artist in made if artist._mfk_maker is make]
     while True:
-        if kind is Line2D:
-            artist: Any = Line2D([], [], solid_capstyle="butt")
-        else:
-            artist = Rectangle((0, 0), 0, 0, linewidth=0, zorder=_BLOCK_ZORDER)
-        artist.set_transform(IdentityTransform())
+        artist = make()
+        artist._mfk_maker = make
         artist.set_clip_on(False)
         owner.add_artist(artist)
         owner.__dict__["_mfk_made"].append(artist)

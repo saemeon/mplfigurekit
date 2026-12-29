@@ -10,3 +10,15 @@ Extracted from mpl-brandpacker, so that brandpacker only packs a brand and mplta
 
 ## [2026-12-29] decision | Rows with columns, in the style of Dash Bootstrap
 `Row(["title", Col("date", align="right")])` (owner). Widths are in twelfths. Unlike Bootstrap, a column without a width can become wider than its equal share if the others have spare room; else a title would break beside a short date.
+
+## [2026-12-29] done | 0.1.0 on PyPI
+Released by the owner, with trusted publishing.
+
+## [2026-12-29] finding | Replicas of 22 chart and 12 table designs
+Scripts and pictures are local and untracked, in `tmp/designs`; names and replicas of real designs never go into the repo. First drawings, not measured against the originals. No crash and no wrong place found. What the kit cannot express, by how often it was missed:
+- A column as wide as its content: a bold "Note." with its text beside it, icons in a row, a logo of two texts (5 designs).
+- A coloured block behind a part of the header or footer needs an artist that computes its place at each draw (4).
+- The header and the footer align with the edges of the figure, not with the axes (3).
+- A column beside the axes, with a title at its top and a note at its bottom (1).
+- A header, a legend or a letter of one panel (2).
+- Without a footer, the bottom margin does not apply to the axes, unless `align_axes` and a layout engine are on.

@@ -66,3 +66,9 @@ For the cells of mpltablekit, which need two looks in one text: one text engine 
 
 ## [2026-12-29] done | Texts with parts can be turned
 Wanted by the owner, for turned cells of a table. The lines are laid out level, then one transform turns the pieces, the boxes and the patch around the anchor, by the rules of matplotlib for `rotation_mode`. Tested against the box of matplotlib for all alignments, modes and four angles, and pixel by pixel for one part.
+
+## [2026-12-29] finding | Other packages for words of different looks
+Read on PyPI and in their sources, not run. None is an artist that is measured again at each draw, which the kit needs to give a text its room.
+- `mpl-richtext` 0.2.1: wraps and turns, but places separate texts once, when it is called, with widths in data units of one axes. A change of the limits, the size or the dpi leaves them behind. It also needs `uharfbuzz` and `fonttools`.
+- `flexitext` 0.4.0: markup in tags, drawn as an `AnnotationBbox`; its source has no wrapping.
+- `highlight-text` 0.2 (2021): markup and a list of looks, also an `AnnotationBbox`; its page shows line breaks by hand only.

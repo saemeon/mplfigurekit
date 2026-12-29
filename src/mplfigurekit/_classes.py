@@ -527,7 +527,7 @@ def _mark_legend(legend: Any, kwargs: dict[str, Any]) -> Any:
     return legend
 
 
-def _get_texts(owner: Any) -> dict[str, _text.Text]:
+def _get_texts(owner: Any) -> dict[str, _text.RichText]:
     """Return the texts of a figure or an axes by their names."""
     # An existing object has not run an __init__ of this package, so the attribute may
     # be missing. A text can also be gone, through Text.remove() or clear().
@@ -550,7 +550,7 @@ def _set_text(
     if _text.join(text):
         properties = {**theme, **cbook.normalize_kwargs(kwargs, Text)}
         made = owner.text(0, 0, "", **properties)
-        _adopt.set_class(made, _text.Text, _text.Text)
+        _adopt.set_class(made, _text.RichText, _text.RichText)
         made.set_text(text)
         texts[name] = made
     owner._mfk_texts = texts

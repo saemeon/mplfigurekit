@@ -2,7 +2,7 @@
 Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends.
 
 ## In progress
-- mpltablekit uses `Frame` for the title, the notes and the source around a table.
+- mpltablekit uses `RichText` in the cells of a table.
 
 ## Todo
 

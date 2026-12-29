@@ -16,6 +16,7 @@ The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Image`: an item with an image, e.g. an icon or a second logo.
 - `Theme.legend`: the look of each legend, with the properties of matplotlib.
 - Words with a look of their own in each text, e.g. a bold "Note:" or a coloured name in a title: give the text as a list of parts. `Theme.source_format` can have parts too.
+- `RichText`: the artist of these texts, for any figure of matplotlib. It wraps at a width in points, and gives its parts, its lines and the width of its longest word.
 - `Theme.panel_title`: the look of the titles of single axes.
 - `Axes.line_label`: labels at the ends of lines, instead of a legend.
 

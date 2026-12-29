@@ -60,3 +60,6 @@ A text takes a list of parts, `[("Note:", {"fontweight": "bold"}), " In per cent
 - The distance to the axes, the leaders and their width follow the font size of `line_label`, so a scaled theme enlarges them. A `pad` that is given stays in points.
 - `Theme.panel_title` is the look of the titles of single axes. Before, each theme needed a `Text` in its `panel`.
 - A named font size after `Theme.scaled` was no fault of the kit: "small" is relative to the rcParam `font.size`, and mpl-brandpacker scales before it sets that. Documented and tested.
+
+## [2026-12-29] decision | RichText is public
+For the cells of mpltablekit, which need two looks in one text: one text engine for both packages, not two. The kit measures (least width, lines with their boxes, parts); cutting after some lines and placing marks stay with the table kit, since they are no layout around axes. The name is not `Text`, which is the item of a row. A text of one look is still drawn by matplotlib, and `get_lines` gives the lines of matplotlib for it.

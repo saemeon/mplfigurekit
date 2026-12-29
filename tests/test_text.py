@@ -2,6 +2,7 @@
 
 import io
 import pickle
+from typing import Any, cast
 
 import matplotlib as mpl
 
@@ -15,7 +16,8 @@ import pytest
 from matplotlib.colors import to_rgb
 
 import mplfigurekit as mfk
-from mplfigurekit._text import Text, fill, get_runs
+from mplfigurekit import RichText
+from mplfigurekit._text import fill, get_runs
 
 BOLD = {"fontweight": "bold"}
 RED = {"color": "red"}
@@ -39,7 +41,7 @@ def cut(text, *places):
 def add(content, width=None, **kwargs):
     """Return a text on a figure of 6 by 4 inches with 72 dpi."""
     fig = plt.figure(figsize=(6, 4), dpi=72)
-    text = Text(0.5, 0.5, "", transform=fig.transFigure, wrap=width is not None)
+    text = RichText(0.5, 0.5, "", transform=fig.transFigure, wrap=width is not None)
     text.set(**kwargs)
     text.set_text(content)
     text.line_width = width
@@ -54,7 +56,7 @@ def pixels(fig):
 
 def pieces(text):
     """Return the drawn pieces as (letters, x, baseline)."""
-    return [(p.text, p.x, p.baseline) for p in text._arrange(None)[1]]
+    return [(p.text, p.x, p.baseline) for p in text._arrange(None).pieces]
 
 
 # --- the same room as a text of one look -------------------------------------
@@ -263,6 +265,7 @@ def test_a_frame_takes_parts():
     fig.canvas.draw()
     assert frame.get_text("title") == "A b"
     frame.set_text("title", [("", RED)])
+    assert not frame.get_children()
     assert frame.get_tightbbox() is None
 
 
@@ -304,3 +307,103 @@ def test_the_box_for_another_dpi_is_that_of_a_figure_with_it():
     assert fig.dpi == 72
     fig.dpi = 144
     np.testing.assert_allclose(box, text.get_window_extent().extents, atol=0.02)
+
+
+# --- parts, lines and the least width ----------------------------------------
+
+
+def test_the_parts_can_be_read_and_set_again():
+    content = ["a ", ("b", {"size": 30, "color": "red"})]
+    text = add(content)[1]
+    parts = text.get_parts()
+    assert parts == [("a ", {}), ("b", {"fontsize": 30, "color": "red"})]
+    parts[1][1]["color"] = "blue"
+    assert text.get_parts()[1][1]["color"] == "red"
+    other = add(text.get_parts())[1]
+    np.testing.assert_array_equal(
+        other.get_window_extent().extents, text.get_window_extent().extents
+    )
+    assert add("plain")[1].get_parts() == [("plain", {})]
+
+
+@pytest.mark.parametrize("va", ["top", "center", "bottom"])
+@pytest.mark.parametrize("ha", ["left", "right"])
+def test_the_lines_and_their_boxes(ha, va):
+    text = add(["aaa bb", ("b", RED), " c\n\nlast"], 50, size=20, ha=ha, va=va)[1]
+    lines = text.get_lines()
+    assert [line.parts for line in lines] == [
+        [("aaa", {})],
+        [("bb", {}), ("b", RED)],
+        [("c", {})],
+        [("", {})],
+        [("last", {})],
+    ]
+    box = text.get_window_extent()
+    side = "x0" if ha == "left" else "x1"
+    for line in lines:
+        assert getattr(line.box, side) == pytest.approx(216)
+        letters = "".join(letters for letters, _ in line.parts)
+        width = add(letters, size=20)[1].get_window_extent().width if letters else 0
+        assert line.box.width == pytest.approx(width, abs=0.1)
+    # one below the other, within the text
+    edges = [edge for line in lines for edge in (line.box.y1, line.box.y0)]
+    assert edges == sorted(edges, reverse=True)
+    assert box.y1 >= edges[0] - 1e-6
+    assert box.y0 <= edges[-1] + 1e-6
+    # matplotlib 3.11 adds half a gap between lines above the first and below the last
+    assert edges[0] - edges[-1] == pytest.approx(box.height, abs=5)
+
+
+def test_the_box_of_a_line_is_around_its_letters():
+    fig, text = add(["one two ", ("three", {"color": "blue"})], 60, size=20)
+    last = text.get_lines()[-1]
+    assert last.parts == [("three", {"color": "blue"})]
+    rows, columns = np.nonzero(pixels(fig)[..., 0] < 0.5)
+    shown = np.nonzero((288 - rows <= last.box.y1) & (288 - rows - 1 >= last.box.y0))
+    x = columns[shown]
+    assert (x.min(), x.max() + 1) == pytest.approx(last.box.intervalx, abs=2.5)
+
+
+def test_the_lines_of_a_plain_text_are_those_that_matplotlib_draws():
+    # matplotlib 3.10 breaks a line within a formula, 3.11 does not
+    words = "first $x + y$ and more words"
+    text = add(words, 30, size=12)[1]
+    lines = ["".join(t for t, _ in line.parts) for line in text.get_lines()]
+    assert lines == cast("Any", text)._get_wrapped_text().split("\n")
+    assert len(lines) > 2
+    # these parts keep the formula whole, except for a line break of the user
+    parts = add([words, "\n$a\nb$"], 30, size=12)[1].get_lines()
+    own = ["".join(t for t, _ in line.parts) for line in parts]
+    assert own == ["first", "$x + y$", "and", "more", "words", "$a", "b$"]
+    assert (own[:5] == lines) is not OLD
+    assert add("")[1].get_lines() == []
+
+
+def test_the_least_width_is_that_of_the_longest_word():
+    # "abc" and "def" are one word of two looks
+    text = add(["a abc", ("def", BOLD), " gh\n", r"$x + y$"], size=20)[1]
+    abc, bold = add("abc", size=20)[1], add("def", size=20, **BOLD)[1]
+    both = abc.get_window_extent().width + bold.get_window_extent().width
+    least = text.get_min_width()
+    assert least == pytest.approx(both)
+    text.set_wrap(True)
+    text.line_width = least + 0.01
+    assert text.get_window_extent().width == pytest.approx(least)
+    assert add("long words", size=20)[1].get_min_width() == pytest.approx(
+        add("words", size=20)[1].get_window_extent().width
+    )
+    letter = add("m", size=20)[1].get_window_extent().width
+    assert add("m" + 9 * " " + "l", size=20)[1].get_min_width() == letter
+    assert add("")[1].get_min_width() == 0
+
+
+def test_a_text_for_a_figure_of_matplotlib():
+    fig, ax = plt.subplots()
+    text = RichText(0.5, 0.5, ["a ", ("b", BOLD)], color="red", transform=ax.transAxes)
+    ax.add_artist(text)
+    fig.canvas.draw()
+    assert (text.get_text(), text.get_color()) == ("a b", "red")
+    assert ax.contains_point(text.get_window_extent().p0)
+    text.set_rotation(90)
+    with pytest.raises(ValueError, match="turned"):
+        text.get_lines()

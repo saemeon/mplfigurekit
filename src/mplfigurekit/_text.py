@@ -20,7 +20,7 @@ Content: TypeAlias = str | Sequence[str | tuple[str, Mapping[str, Any]]]
 """A text, or its parts, each one alone or with `~matplotlib.text.Text` properties."""
 
 # A formula stays whole; a space ends a word.
-_WORD = re.compile(r"(?:\\.|\$(?:\\.|[^$\\])+\$|[^ \n])+| +|\n")
+_WORD = re.compile(r"(?:\\.|\$(?:\\.|[^$\\\n])+\$|[^ \n])+| +|\n")
 
 
 class _Run(NamedTuple):
@@ -37,14 +37,51 @@ class _Piece(NamedTuple):
     baseline: float
 
 
-class Text(matplotlib.text.Text):
-    """Text that wraps at a given width, not at the edge of the figure.
+class _Arranged(NamedTuple):
+    box: Bbox
+    pieces: list[_Piece]
+    lines: list[TextLine]
 
-    `set_text` takes a string, or a list of parts to give words a look of their own.
+
+class TextLine(NamedTuple):
+    """Line of a `RichText`, as it is drawn.
+
+    Attributes
+    ----------
+    parts : list of (str, dict)
+        The letters, with the properties that differ from the text.
+    box : Bbox
+        Place of the line, in pixels.
+    """
+
+    parts: list[tuple[str, dict[str, Any]]]
+    box: Bbox
+
+
+class RichText(matplotlib.text.Text):
+    """Text with words of different looks, which can break into lines at a given width.
+
+    It is a `~matplotlib.text.Text` for any figure of matplotlib. The texts of this
+    package are of this class.
+
+    Parameters
+    ----------
+    x, y : float
+        Position, as for `~matplotlib.text.Text`.
+    text : str or list
+        The text, or its parts as for `set_text`.
+    **kwargs
+        `~matplotlib.text.Text` properties. With ``wrap=True``, the text breaks into
+        lines, at `line_width` if it is set.
+
+    Attributes
+    ----------
+    line_width : float or None
+        Width at which the text wraps, in points. If None, it wraps at the edge of the
+        figure, as in matplotlib.
     """
 
     line_width: float | None = None
-    """Width of a line in points, if the text wraps."""
 
     _runs: tuple[_Run, ...] = ()
 
@@ -63,6 +100,33 @@ class Text(matplotlib.text.Text):
         self._runs = runs
         self.stale = True
 
+    def get_parts(self) -> list[tuple[str, dict[str, Any]]]:
+        """Return the text as pairs of letters and properties, as `set_text` takes it."""
+        return [(run.text, dict(run.look)) for run in self._get_runs()]
+
+    def get_lines(self, renderer: Any = None) -> list[TextLine]:
+        """Return the lines, as the text breaks now, from top to bottom.
+
+        The box of a line is as high as its share of the text, so the boxes of all lines
+        do not overlap.
+        """
+        return self._arrange(renderer).lines if self.get_text() else []
+
+    def get_min_width(self, renderer: Any = None) -> float:
+        """Return the width of the longest word, in pixels.
+
+        In a narrower line, this word would stick out.
+        """
+        runs = self._get_runs()
+        pens = [self._make_pen(run.look) for run in runs]
+        ruler = _Ruler(renderer)
+        words = [word for word in _get_words(runs, pens) if not word[0][0].isspace()]
+        return max((_get_width(word, ruler) for word in words), default=0.0)
+
+    def _get_runs(self) -> tuple[_Run, ...]:
+        """Return the parts, also of a text of one look."""
+        return self._runs or (_Run(self.get_text(), {}),)
+
     def _get_wrap_line_width(self) -> float:
         if self.line_width is None:
             return super()._get_wrap_line_width()  # type: ignore[misc]  # ty:ignore[missing-attribute]
@@ -75,11 +139,11 @@ class Text(matplotlib.text.Text):
         figure = cast("Any", self.get_figure(root=True))
         before = figure.dpi
         if dpi is None or dpi == before:
-            return self._arrange(renderer)[0]
+            return self._arrange(renderer).box
         # as matplotlib does: the place of the text can depend on the dpi too
         figure.dpi = dpi
         try:
-            return self._arrange(renderer)[0]
+            return self._arrange(renderer).box
         finally:
             figure.dpi = before
 
@@ -91,7 +155,7 @@ class Text(matplotlib.text.Text):
             return
         if not (self.get_visible() and self.get_text()):
             return
-        box, pieces = self._arrange(renderer)
+        box, pieces, _ = self._arrange(renderer)
         if (patch := self.get_bbox_patch()) is not None:
             patch.set_bounds(*box.bounds)
             patch.set_transform(IdentityTransform())
@@ -102,15 +166,23 @@ class Text(matplotlib.text.Text):
             piece.pen.draw(renderer)
         self.stale = False
 
-    def _arrange(self, renderer: Any) -> tuple[Bbox, list[_Piece]]:
-        """Return the box of the text and its pieces, in pixels."""
+    def _arrange(self, renderer: Any) -> _Arranged:
+        """Bring the text into lines, and return the places in pixels."""
         if self.get_rotation():
-            raise ValueError("a text with parts cannot be turned")
+            raise ValueError("the lines and parts of a turned text have no place")
         ruler = _Ruler(renderer)
         base = self._make_pen({})
-        pens = [self._make_pen(run.look) for run in self._runs]
         width = self._get_wrap_line_width() if self.get_wrap() else math.inf
-        lines = _break_lines(self._runs, pens, width, ruler)
+        runs = self._get_runs()
+        if not self._runs:
+            # matplotlib draws this text, so its lines are those of matplotlib, which
+            # needs the renderer of a first measure to find them
+            super().get_window_extent(renderer)
+            wrapped = cast("Any", self)._get_wrapped_text()
+            runs, width = (_Run(wrapped, {}),), math.inf
+        pens = [self._make_pen(run.look) for run in runs]
+        looks = {id(pen): run.look for run, pen in zip(runs, pens, strict=True)}
+        lines = _break_lines(runs, pens, width, ruler)
 
         widths = [sum(ruler.width(text, pen) for text, pen in line) for line in lines]
         above, below = zip(
@@ -137,13 +209,21 @@ class Text(matplotlib.text.Text):
         top = y - anchors[va]
 
         side = shift[cast("Any", self)._get_multialignment()]
-        pieces = []
-        for line, line_width, baseline in zip(lines, widths, baselines, strict=True):
-            at = left + side * (max(widths) - line_width)
+        pieces, shown = [], []
+        for line, line_width, baseline, up, down in zip(
+            lines, widths, baselines, above, below, strict=True
+        ):
+            at = start = left + side * (max(widths) - line_width)
             for text, pen in line:
                 pieces.append(_Piece(text, pen, at, top + baseline))
                 at += ruler.width(text, pen)
-        return Bbox.from_extents(left, top + bottom, left + max(widths), top), pieces
+            place = Bbox.from_extents(
+                start, top + baseline - down, at, top + baseline + up
+            )
+            parts = [(text, dict(looks[id(pen)])) for text, pen in line]
+            shown.append(TextLine(parts, place))
+        box = Bbox.from_extents(left, top + bottom, left + max(widths), top)
+        return _Arranged(box, pieces, shown)
 
     def _make_pen(self, look: Mapping[str, Any]) -> matplotlib.text.Text:
         """Return a text of matplotlib with the look of this one, and *look*."""

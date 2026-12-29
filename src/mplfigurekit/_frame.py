@@ -48,7 +48,7 @@ class Frame(matplotlib.artist.Artist):
     ) -> None:
         super().__init__()
         self.box, self.rows, self.theme = box, rows, theme or Theme()
-        self._texts: dict[str, _text.Text] = {}
+        self._texts: dict[str, _text.RichText] = {}
         self._mfk_made: list[Any] = []
         self.set_zorder(3)
         self.set_clip_on(False)
@@ -56,7 +56,7 @@ class Frame(matplotlib.artist.Artist):
 
     def set_text(
         self, name: str, text: _text.Content | None, **kwargs: Any
-    ) -> _text.Text | None:
+    ) -> _text.RichText | None:
         """Set a text by its name.
 
         Parameters
@@ -75,8 +75,8 @@ class Frame(matplotlib.artist.Artist):
         if not _text.join(text):
             return None
         look = self._get_theme().text_properties(name, panel=True)
-        own = cbook.normalize_kwargs(kwargs, _text.Text)
-        made = _text.Text(0, 0, cast("Any", text), **{**look, **own})
+        own = cbook.normalize_kwargs(kwargs, _text.RichText)
+        made = _text.RichText(0, 0, cast("Any", text), **{**look, **own})
         self._adopt(made)
         # what Artist.remove() calls
         cast("Any", made)._remove_method = self._remove_text

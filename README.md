@@ -1,3 +1,5 @@
+[![PyPI](https://img.shields.io/pypi/v/mplfigurekit)](https://pypi.org/project/mplfigurekit/)
+[![Python](https://img.shields.io/pypi/pyversions/mplfigurekit)](https://pypi.org/project/mplfigurekit/)
 [![Docs](https://img.shields.io/badge/docs-saemeon.github.io%2Fmplfigurekit-blue)](https://saemeon.github.io/mplfigurekit/)
 [![Tests](https://github.com/saemeon/mplfigurekit/actions/workflows/test.yml/badge.svg)](https://github.com/saemeon/mplfigurekit/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)

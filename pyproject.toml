@@ -1,0 +1,85 @@
+[project]
+name = "mplfigurekit"
+dynamic = ["version"]
+description = "A header and a footer for matplotlib figures, laid out in rows and columns"
+keywords = ["matplotlib", "header", "footer", "title", "layout"]
+classifiers = [
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Framework :: Matplotlib",
+    "Operating System :: OS Independent",
+]
+readme = "README.md"
+license = "MIT"
+authors = [
+    { name = "Simon Niederberger", email = "s.niederberger@hotmail.com" },
+]
+requires-python = ">=3.13"
+dependencies = ["matplotlib>=3.11", "numpy"]
+
+[project.urls]
+Homepage = "https://saemeon.github.io/mplfigurekit/"
+Repository = "https://github.com/saemeon/mplfigurekit"
+
+[dependency-groups]
+test = ["pytest", "pytest-cov", "pandas"]
+doc = [
+    "myst-parser>=4.0.1",
+    "numpydoc>=1.11.0",
+    "pandas",
+    "pydata-sphinx-theme>=0.19.0",
+    "sphinx>=8.1.3",
+    "sphinx-gallery>=0.22.1",
+    "sphinx-llm>=1.2.0",
+]
+dev = [
+    "ruff",
+    "ty",
+    "prek",
+    { include-group = "test" },
+    { include-group = "doc" },
+]
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel", "setuptools-scm>=8.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools_scm]
+write_to = "src/mplfigurekit/_version.py"
+version_scheme = "post-release"
+local_scheme = "no-local-version"
+
+[tool.setuptools.dynamic]
+version = { attr = "mplfigurekit._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mplfigurekit = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=src/mplfigurekit --cov-report=term-missing"
+
+[tool.ty.src]
+include = ["src"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+extend-exclude = ["src/mplfigurekit/_version.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "C4", "SIM", "RUF", "PERF", "ANN", "D", "D417"]
+ignore = ["E203", "E501", "ANN401", "D100", "D104", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+# Annotations and docstrings are for what others import.
+"tests/**" = ["ANN", "D"]
+"docs/**" = ["ANN", "D"]
+# The text of an example is its docstring, in the form of sphinx-gallery.
+"examples/**" = ["ANN", "D"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"

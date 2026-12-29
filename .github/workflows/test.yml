@@ -1,0 +1,62 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.13", "3.14"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --group test
+
+      - name: Tests
+        run: uv run pytest
+
+  versions:
+    name: ${{ matrix.resolution }} dependencies
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - resolution: lowest-direct
+            python-version: "3.13"
+          - resolution: highest
+            python-version: "3.14"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # not from uv.lock; only the package's own dependencies go to their floors
+      - name: Install dependencies
+        run: |
+          uv venv
+          uv pip install --resolution ${{ matrix.resolution }} -e .
+          uv pip install pytest pytest-cov
+
+      - name: Tests
+        run: uv run --no-sync pytest

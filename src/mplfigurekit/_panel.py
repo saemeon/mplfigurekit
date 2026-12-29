@@ -31,12 +31,8 @@ def place(ax: Any, items: Mapping[str, Any], theme: Theme, renderer: Any) -> Non
     arranger = _layout.make_arranger(items, theme, pads, point, renderer)
 
     at = list(theme.panel).index(_items.AXES)
-    above, below = theme.panel[:at], theme.panel[at + 1 :]
-    # Lines alone make no frame, as in the header.
-    above, below = (
-        rows if any(name in items for name in _items.get_names(rows)) else []
-        for rows in (above, below)
-    )
+    above = _layout.get_filled(theme.panel[:at], items)
+    below = _layout.get_filled(theme.panel[at + 1 :], items)
     rows = [*above, _items.AXES, *below]
     labels = inner.x0 - outer.x0, outer.x1 - inner.x1
     region = _boxes.Region(

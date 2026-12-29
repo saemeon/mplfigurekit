@@ -68,10 +68,8 @@ def update(
     for name, artist in items.items():
         _show(name, artist, name in names)
     shown = {name: artist for name, artist in items.items() if artist.get_visible()}
-    header, footer = (
-        rows if any(name in shown for name in _items.get_names(rows)) else []
-        for rows in (theme.get_rows("header"), theme.get_rows("footer"))
-    )
+    header = get_filled(theme.get_rows("header"), shown)
+    footer = get_filled(theme.get_rows("footer"), shown)
     # without any item, a figure is that of matplotlib
     body = theme.body if shown else _items.AXES
     rows = [*header, body, *footer]
@@ -117,6 +115,16 @@ def update(
             stacklevel=2,
         )
     _fit_figure_artists(fig, list(items.values()), _in_figure(fig, room))
+
+
+def get_filled(rows: Sequence[Any], items: Mapping[str, Any]) -> Sequence[Any]:
+    """Return *rows*, or none if they wait for items and *items* has none of them.
+
+    So the line above a source goes with it. Rows of lines alone wait for nothing, but
+    need a figure that has any item.
+    """
+    names = set(_items.get_names(rows))
+    return rows if items and (not names or names & items.keys()) else []
 
 
 class _Frame(NamedTuple):

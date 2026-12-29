@@ -222,6 +222,19 @@ def test_a_column_higher_than_the_figure_warns():
         fig.canvas.draw()
 
 
+def test_a_line_alone_is_shown_with_an_item_elsewhere_but_one_above_a_text_is_not():
+    theme = mfk.Theme(header=[Line(2)], footer=[Line(3), "source"])
+    fig, (ax,) = make(theme)
+    fig.canvas.draw()
+    assert not [a for a in fig.__dict__.get("_mfk_made", ()) if a.get_visible()]
+    fig.theme = dataclasses.replace(theme, body=Row(["title", "axes"]))
+    fig.set_title("Title")
+    fig.canvas.draw()
+    lines = [a.get_linewidth() for a in fig._mfk_made if a.get_visible()]
+    assert lines == [2]
+    assert ax.get_visible()
+
+
 # --- rows that follow the axes -----------------------------------------------
 
 
@@ -426,3 +439,29 @@ def test_scaled_makes_all_sizes_larger():
 def test_a_wrong_value_is_told_at_once(call, words):
     with pytest.raises(ValueError, match=words):
         call()
+
+
+@pytest.mark.parametrize("layout", LAYOUTS)
+def test_axes_in_a_row_keep_the_margin_on_all_sides(layout):
+    theme = mfk.Theme(body=Row("axes"), margin=(20, 30, 40, 50))
+    fig, (ax,) = make(theme, layout)
+    fig.subplots_adjust(0, 0, 1, 1) if layout == "none" else None
+    fig.set_title("Title")
+    fig.canvas.draw()
+    drawn = ax.get_tightbbox()
+    title = place(fig, "title")
+    np.testing.assert_allclose([drawn.x0, drawn.x1], [20, 392], atol=1.5)
+    assert title[3] == pytest.approx(238)
+    # an engine also keeps its own distance to the room at the lower edge
+    assert 29 <= drawn.y0 <= 42
+
+
+def test_the_first_draw_of_panels_is_already_right():
+    # with the tight layout, the width of a panel decides how its legend breaks
+    fig, axs = full("tight")
+    fig.theme = dataclasses.replace(fig.theme, header=["title", "a"])
+    fig.canvas.draw()
+    first = [ax.get_position().extents for ax in axs]
+    fig.canvas.draw()
+    second = [ax.get_position().extents for ax in axs]
+    np.testing.assert_allclose(first, second, atol=1e-4)

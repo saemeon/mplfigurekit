@@ -28,3 +28,9 @@ Five wishes (columns as wide as their content, coloured blocks, a column beside 
 
 ## [2026-12-29] finding | The tight layout needs several rounds with panels
 At the first draw, an axes was 15 points off, since the width of a panel decides how its legend breaks, and so its height. The layout is now repeated until nothing moves. 54 pictures of mpl-brandpacker are the same as with 0.1.0.
+
+## [2026-12-29] finding | Seven real designs, copied with their data
+Five charts and two tables, at the size of the original, local and untracked in mpl-brandpacker. After tuning the distances, the plot areas of the charts are within 5 pixels of the original (figures of 670 to 1200 pixels), and the rows of the tables within 5. Texts differ more where a font is missing here. A first measure was too good, since its windows cut off the edges; measure the axes themselves. All seven need no special artist for their layout; the coloured bars beside a title, a title beside the axes, titles and legends of panels and the margins around a table are rows and columns. Found and mended: a header of lines alone was empty although the figure had other items. Still missing:
+- More than one image, e.g. licence icons beside the logo. There is one logo.
+- Panels whose headers have a different number of lines: each stands on its axes, so the first lines are not in line. A line break at the end of the shorter title does it.
+- The width of a column in points; now twelfths only.

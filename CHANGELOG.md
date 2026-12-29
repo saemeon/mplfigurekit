@@ -15,6 +15,7 @@ The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - The default rows leave out what has a place elsewhere, instead of an error.
+- A header or a footer of lines alone is shown if the figure has any item.
 
 ## [0.1.0] - 2026-12-29
 

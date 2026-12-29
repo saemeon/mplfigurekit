@@ -1,4 +1,4 @@
-"""A header and a footer for matplotlib figures, laid out in rows and columns."""
+"""Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends."""
 
 from ._classes import Axes, Figure, apply
 from ._rows import Col, Line, Row, Text

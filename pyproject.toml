@@ -1,7 +1,7 @@
 [project]
 name = "mplfigurekit"
 dynamic = ["version"]
-description = "A header and a footer for matplotlib figures, laid out in rows and columns"
+description = "Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends"
 keywords = ["matplotlib", "header", "footer", "title", "layout"]
 classifiers = [
     "Programming Language :: Python :: 3.13",

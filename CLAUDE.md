@@ -5,7 +5,7 @@ kind: library
 stage: alpha
 naming reference: matplotlib
 
-A header and a footer for matplotlib figures, laid out in rows and columns, and classes to subclass for a house style. A sibling of mpltablekit: same setup, same words (`align`, `va`, `pad`, `transform`).
+Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends. With classes to subclass for a house style. A sibling of mpltablekit: same setup, same words (`align`, `va`, `pad`, `transform`).
 
 ## Commands
 - Setup: `uv sync --group dev`

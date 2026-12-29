@@ -48,7 +48,8 @@ html_theme_options = {
 llms_txt_full_build = True
 llms_txt_exclude = ["sg_execution_times", "**/sg_execution_times", "genindex", "search"]
 llms_txt_description = (
-    "A header and a footer for matplotlib figures, laid out in rows and columns"
+    "Lay out what goes around the axes of a matplotlib figure: "
+    "titles, notes, logos, legends"
 )
 llms_txt_details = (
     "Install with `pip install mplfigurekit` and import it as "

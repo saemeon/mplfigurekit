@@ -4,9 +4,9 @@
 
 # mplfigurekit
 
-**A header and a footer for matplotlib figures, laid out in rows and columns.**
+**Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends.**
 
-mplfigurekit puts a title, a subtitle, notes, a source, a logo and a legend around the axes of a figure. You say what stands beside or above what. When the figure is drawn, the header and the footer get the room they need, and the axes get the rest.
+You list the header and the footer in rows and columns, and say what stands beside or above what. When the figure is drawn, the header and the footer get the room they need, and the axes get the rest.
 
 ![A line chart with a date beside the title, two key figures and the legend in columns, and a source line](https://raw.githubusercontent.com/saemeon/mplfigurekit/main/docs/assets/showcase.png)
 

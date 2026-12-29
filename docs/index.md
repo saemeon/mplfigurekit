@@ -76,6 +76,8 @@ plt.show()
 3. **Fill them.** `fig.set_title`, `fig.set_text("date", ...)`, `fig.set_logo` and `fig.legend` set the content, in any order. What a figure does not have takes no room, except a column with a width.
 4. **Draw on them.** `fig.header.transform` and `fig.header["title"].transform` are matplotlib transforms, for a coloured band, a badge or anything else.
 
+`Theme(legend=...)` sets the look of all legends once, and `ax.line_label()` writes the names at the ends of the lines instead.
+
 `Frame` puts such rows around any other box, e.g. an image or a table, in a figure of plain matplotlib.
 
 Distances count from the line of a text, not from its letters. For a tight design, a `gap` can be negative.

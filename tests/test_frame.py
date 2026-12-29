@@ -188,3 +188,17 @@ def test_the_pad_of_one_side_and_a_bar_of_colour():
     fig.canvas.draw()
     title = fig.header["title"].transform.transform([(0, 0), (1, 1)])
     assert title[0][0] == pytest.approx(2 * (10 + 4 + 5 + 20))
+
+
+def test_a_text_can_be_removed_or_emptied():
+    _fig, _ax, frame = make()
+    title = frame.set_text("title", "Title")
+    source = frame.set_text("source", "Bank")
+    both = frame.get_window_extent()
+    source.set_text("")
+    # without the source, the title alone is left
+    assert frame.get_window_extent().y0 > both.y0 + 5
+    assert frame.get_window_extent().x0 == both.x0
+    title.remove()
+    assert frame.get_text("title") == ""
+    assert frame.get_tightbbox() is None

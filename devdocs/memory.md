@@ -15,3 +15,4 @@ Gotchas, quirks and "deliberate, not a bug". Curated: rewrite entries as things 
 - The vertical room of a panel leaves out the labels of the y axis. The uppermost one reaches over the edge of the axes, and only the first panel of a row may have labels: the titles would not be in line.
 - `Frame` arranges itself in `get_window_extent` and in `draw`, so its texts have no place that must hold in between.
 - Text widths jump with matplotlib's default hinting at a low dpi. Set `text.hinting` to `no_hinting` before comparing pictures pixel by pixel.
+- `_artists.square_keys` and `get_entries` read private boxes of `Legend`, and `Frame.set_text` sets `Artist._remove_method`. `test_legend.py` and `test_frame.py` guard them.

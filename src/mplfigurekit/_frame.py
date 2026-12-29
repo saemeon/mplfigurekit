@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import matplotlib.artist
+import numpy as np
 from matplotlib import cbook
 from matplotlib.transforms import Bbox
 
@@ -33,7 +34,7 @@ class Frame(matplotlib.artist.Artist):
         Rows as in `Theme.panel`, from the top to the bottom. The item ``"axes"`` is the
         box.
     theme : Theme, optional
-        Look of the texts and distances: ``text``, ``gap``, ``column_gap`` and
+        Look of the texts and distances: ``text`` for all but the title, ``gap``, ``column_gap`` and
         ``panel_pad``.
 
     Attributes
@@ -77,6 +78,8 @@ class Frame(matplotlib.artist.Artist):
         own = cbook.normalize_kwargs(kwargs, _artists.Text)
         made = _artists.Text(0, 0, text, **{**look, **own})
         self._adopt(made)
+        # what Artist.remove() calls
+        cast("Any", made)._remove_method = self._remove_text
         self._texts[name] = made
         return made
 
@@ -112,9 +115,8 @@ class Frame(matplotlib.artist.Artist):
 
     def get_tightbbox(self, renderer: Any = None) -> Bbox | None:
         """Return the box as `get_window_extent`, or None if the frame is empty."""
-        if not (self.get_visible() and self._texts):
-            return None
-        return self.get_window_extent(renderer)
+        box = self.get_window_extent(renderer) if self.get_visible() else Bbox.null()
+        return box if np.isfinite(box.extents).all() else None
 
     @matplotlib.artist.allow_rasterization
     def draw(self, renderer: Any) -> None:
@@ -129,6 +131,12 @@ class Frame(matplotlib.artist.Artist):
         if (fig := self.get_figure(root=False)) is not None:
             artist.set_figure(fig)
 
+    def _remove_text(self, removed: Any) -> None:
+        self._texts = {
+            k: text for k, text in self._texts.items() if text is not removed
+        }
+        self.stale = True
+
     def _get_theme(self) -> Theme:
         return dataclasses.replace(self.theme, panel=list(self.rows))
 
@@ -139,7 +147,7 @@ class Frame(matplotlib.artist.Artist):
         texts = {
             name: text
             for name, text in self._texts.items()
-            if name in names and text.get_visible()
+            if name in names and text.get_visible() and text.get_text()
         }
         if not texts:
             return []

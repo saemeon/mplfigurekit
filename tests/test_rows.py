@@ -400,7 +400,7 @@ def test_the_legend_is_a_row_with_as_many_columns_as_fit():
     assert columns(legend) == 3
 
 
-def test_a_legend_with_five_entries_fills_the_first_columns_first():
+def test_a_legend_of_several_rows_reads_from_the_left_to_the_right():
     fig = make(["legend"], figsize=(2.4, 4))
     handles = [*fig.axes[0].lines, *fig.axes[0].lines]
     legend = fig.legend(handles[:5], ["aaaaaaaaaa", "b", "c", "d", "e"])
@@ -408,9 +408,18 @@ def test_a_legend_with_five_entries_fills_the_first_columns_first():
     tops = [round(text.get_window_extent().y1) for text in legend.get_texts()]
     lefts = [round(text.get_window_extent().x0) for text in legend.get_texts()]
     assert columns(legend) == 2
-    assert lefts[0] == lefts[1] == lefts[2] < lefts[3] == lefts[4]
-    assert tops[3:] == pytest.approx(tops[:2], abs=2)
-    assert tops[0] > tops[1] + 5 > tops[2] + 10
+    # a b
+    # c d
+    # e
+    assert lefts[0] == lefts[2] == lefts[4] < lefts[1] == lefts[3]
+    assert tops[0::2][:2] == pytest.approx(tops[1::2], abs=2)
+    assert tops[0] > tops[2] + 5 > tops[4] + 10
+    # the order holds when the number of columns changes, there and back
+    fig.set_size_inches(9, 4)
+    fig.canvas.draw()
+    lefts = [text.get_window_extent().x0 for text in legend.get_texts()]
+    assert lefts == sorted(lefts)
+    assert columns(legend) == 5
 
 
 def test_the_columns_of_the_user_stay():

@@ -14,8 +14,12 @@ The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `column_gap` of a `Row`.
 - `Frame`: an artist with rows above and below any box, e.g. that of a table, in any figure of matplotlib.
 - `Image`: an item with an image, e.g. an icon or a second logo.
+- `Theme.legend`: the look of each legend, with the properties of matplotlib. `Theme.square_keys`: squares for bars and areas.
+- `Axes.line_label`: labels at the ends of lines, instead of a legend.
 
 ### Changed
+- A legend in a row that breaks into several lines reads from the left to the right, unless you give `ncols`.
+- `Theme.text` no longer changes the title of a single axes.
 - The default rows leave out what has a place elsewhere, instead of an error.
 - A header or a footer of lines alone is shown if the figure has any item.
 - With `align_axes=True`, the axes also keep the upper margin without a header, and the lower one without a footer.

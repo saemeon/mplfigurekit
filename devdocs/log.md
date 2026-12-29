@@ -43,3 +43,9 @@ The floors of mpltablekit, so that it can use the kit (owner). Below 3.10, `Arti
 
 ## [2026-12-29] decision | Frame, an artist around any box
 For mpltablekit, whose table is narrower than its axes and stands in figures of plain matplotlib. An artist, not a function: it is arranged when it is measured, so a layout engine sees wrapped texts at once, and no position must hold between two draws. A panel uses the same function.
+
+## [2026-12-29] decision | The look of legends is in the theme, and lines can have labels
+`Theme.legend` takes the properties of matplotlib, so there are no new words to learn; `square_keys` is the one thing that they cannot say. Rows of a legend read from the left to the right, since a legend in a header is read as a text. `Axes.line_label` is named after `bar_label`. Its labels move apart by the least squares (`_line_labels.spread`), and all or none have a leader: a mix looked like a fault. The owner keeps chart functions for later.
+
+## [2026-12-29] finding | Faults that mpltablekit and mpl-brandpacker found
+`Theme.text` changed the title of a panel; a text of a `Frame` could not be removed, and an emptied one moved the box to the corner. Mended with tests.

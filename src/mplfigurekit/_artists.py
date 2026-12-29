@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import itertools
 import math
 from typing import TYPE_CHECKING, Any, cast
 
@@ -11,7 +10,7 @@ import numpy as np
 from matplotlib.image import BboxImage
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
-from matplotlib.offsetbox import VPacker
+from matplotlib.offsetbox import DrawingArea, VPacker
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox, IdentityTransform
 
@@ -206,29 +205,47 @@ def _get_made(owner: Any, make: Callable[[], Any]) -> Iterator[Any]:
         yield artist
 
 
+def get_entries(legend: Any) -> list[Any]:
+    """Return the entries of *legend*, each a box with the key and the label."""
+    columns = legend._legend_handle_box.get_children()
+    return [entry for column in columns for entry in column.get_children()]
+
+
+def square_keys(legend: Any) -> None:
+    """Make the keys of bars and areas in *legend* squares.
+
+    Beside keys of lines, they keep the width of these, so that the labels are in line.
+    """
+    handles = [handle for handle in legend.legend_handles if handle is not None]
+    alone = all(isinstance(handle, Rectangle) for handle in handles)
+    for entry, handle in zip(get_entries(legend), handles, strict=True):
+        if not isinstance(handle, Rectangle):
+            continue
+        side = handle.get_height()
+        # the key is the first child, or the last one with markerfirst=False
+        key = next(c for c in entry.get_children() if isinstance(c, DrawingArea))
+        if alone:
+            key.width = side
+        handle.set(x=(key.width - side) / 2 - key.xdescent, width=side)
+
+
 def _fit_columns(legend: Any, width: float, renderer: RendererBase) -> None:
     """Give *legend* the most columns that fit into *width*, unless the user has."""
-    if not legend._mfk_free_columns:
+    if (entries := legend._mfk_entries) is None:
         return
     box = legend._legend_handle_box
     columns = box.get_children()
-    entries = [entry for column in columns for entry in column.get_children()]
     for number in range(len(entries), 0, -1):
         if len(box.get_children()) != number:
-            # the first columns get one entry more, as in matplotlib
-            sizes = [
-                len(entries) // number + (i < len(entries) % number)
-                for i in range(number)
-            ]
-            ends = list(itertools.accumulate(sizes, initial=0))
+            # the entries read from the left to the right, as a text
             box._children = [
                 VPacker(
                     pad=0,
                     sep=columns[0].sep,
                     align=columns[0].align,
-                    children=entries[start:end],
+                    children=entries[start::number],
                 )
-                for start, end in itertools.pairwise(ends)
+                for start in range(number)
             ]
             box.set_figure(legend.get_figure(root=False))
         if legend.get_window_extent(renderer).width <= width:

@@ -322,6 +322,17 @@ def test_title_and_legend_of_an_axes_are_found_and_can_be_changed():
     fig.canvas.draw()
 
 
+def test_the_look_of_further_texts_is_not_that_of_a_panel_title():
+    theme = mfk.Theme(panel=PANEL, text={"fontsize": 6, "color": "red"})
+    for factor, look in ((1, theme), (2, theme.scaled(2))):
+        _fig, (ax,) = make(look)
+        ax.set_title("Title")
+        ax.set_text("note", "Note")
+        title, note = ax.texts
+        assert (title.get_fontsize(), title.get_color()) == (10 * factor, "0.1")
+        assert (note.get_fontsize(), note.get_color()) == (6 * factor, "red")
+
+
 def test_an_axes_without_the_rows_of_a_panel_is_that_of_matplotlib():
     fig, (ax,) = make(mfk.Theme())
     ax.set_title("Title")

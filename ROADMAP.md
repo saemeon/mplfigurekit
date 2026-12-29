@@ -10,11 +10,12 @@ Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, 
 
 ## Ideas
 - Header and footer for each subfigure, from one theme. The constrained layout cannot arrange one subfigure alone (`KeyError`, tried with matplotlib 3.11), so the kit has to fit the axes into the room left, as it does for a figure without a layout engine.
-- Look of legends in the theme, `Theme(legend=dict(...))` with the keywords of matplotlib. Two things that matplotlib does not offer: entries in rows from left to right, and square keys for bars.
+- Warn if the rows of a panel leave the figure, which happens without a layout engine.
+- An item over the tick labels at the left of the axes, e.g. the unit above the y axis.
+- A subpackage `plots` with charts that matplotlib and seaborn do not have, first a fan chart from given quantiles: takes an axes and arrays, and the core never imports it. After 0.2.
 - Headers of panels in one row of axes start at the same height.
 - Bold words in a text that wraps, e.g. "**Source:** Bank". Mathtext can do it, but needs four settings.
-- An item inside the axes, at a corner, e.g. a logo.
-- An item beside the axes that is centred on them without their labels.
+- Place any item (logo, image, text, legend) relative to the box of the axes: inside at a corner, or beside it and centred on the box without its labels. One option for both, not a module for logos. Two of the 40 copies needed it, one case each.
 - Review of the core by several models (owner).
 
 ## Topics

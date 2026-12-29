@@ -43,7 +43,16 @@ Every name of the first five sections is importable from `mplfigurekit`.
 
 ```{eval-rst}
 .. autoclass:: Axes
-   :members: set_style, set_text, get_text, set_title, legend
+   :members: set_style, set_text, get_text, set_title, legend, line_label
+```
+
+## Labels of lines
+
+`Axes.line_label` returns a `LineLabels`.
+
+```{eval-rst}
+.. currentmodule:: mplfigurekit._line_labels
+.. autoclass:: LineLabels
 ```
 
 ## Places to draw on

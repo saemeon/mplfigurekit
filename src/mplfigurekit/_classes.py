@@ -13,6 +13,7 @@ from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
 from . import _adopt, _artists, _items, _layout, _panel, _places
+from ._line_labels import LineLabels
 from ._theme import Theme
 
 if TYPE_CHECKING:
@@ -103,12 +104,64 @@ class Axes(matplotlib.axes.Axes):
         """Add a legend as `matplotlib.axes.Axes.legend` does.
 
         If `Theme.panel` has the item ``"legend"``, the legend goes there, with as many
-        columns as fit. With *loc* or *bbox_to_anchor*, it is placed as in matplotlib.
+        columns as fit, and its entries read from the left to the right. With *loc* or
+        *bbox_to_anchor*, it is placed as in matplotlib. The look is that of
+        `Theme.legend`; each argument wins over it.
         """
+        theme = self._get_figure_theme()
         if _has_place(kwargs) or "legend" not in self._get_panel_names():
-            return super().legend(*args, **kwargs)
-        legend = super().legend(*args, **{**_LEGEND_STYLE, **kwargs})
-        return _mark_legend(legend, kwargs)
+            look = _get_legend_look(theme, kwargs)
+            return _finish_legend(super().legend(*args, **look), theme)
+        look = _get_legend_look(theme, kwargs, item=True)
+        legend = _finish_legend(super().legend(*args, **look), theme)
+        return _mark_legend(legend, look)
+
+    def line_label(
+        self,
+        lines: Any = None,
+        labels: Any = None,
+        *,
+        pad: float = 4,
+        leader: bool = True,
+        **kwargs: Any,
+    ) -> LineLabels:
+        """Label lines at their right ends, instead of a legend.
+
+        The labels are in a column at the right of the axes, each as high as the end of
+        its line. Labels that would overlap move apart. A layout engine makes room.
+
+        Parameters
+        ----------
+        lines : list of Line2D, optional
+            Lines, also of a twin axes. If None, those of this axes that a legend would
+            show.
+        labels : list of str, optional
+            Texts. If None, the labels of the lines.
+        pad : float
+            Distance to the axes, in points.
+        leader : bool
+            If True, thin lines lead from the ends of the lines to the labels as soon as
+            one label is not beside its line.
+        **kwargs
+            `~matplotlib.text.Text` properties. A label has the colour of its line and
+            the font size of a legend, unless given.
+
+        Returns
+        -------
+        LineLabels
+            Artist with the ``texts``; its ``remove()`` takes the labels away.
+        """
+        if lines is None:
+            lines = [ln for ln in self.lines if not str(ln.get_label()).startswith("_")]
+        lines = list(lines)
+        if labels is None:
+            labels = [str(line.get_label()) for line in lines]
+        look = self._get_figure_theme().legend.get("fontsize")
+        size = {"fontsize": look or matplotlib.rcParams["legend.fontsize"]}
+        look = {**size, **cbook.normalize_kwargs(kwargs, Text)}
+        made = LineLabels(lines, labels, pad=pad, leader=leader, **look)
+        self.add_artist(made)
+        return made
 
     def draw(self, renderer: RendererBase) -> None:
         """Place the items of this axes, then draw it."""
@@ -136,7 +189,7 @@ class Axes(matplotlib.axes.Axes):
             name: text for name, text in _get_texts(self).items() if name in names
         }
         legend = cast("Any", self.get_legend())
-        if "legend" in names and hasattr(legend, "_mfk_free_columns"):
+        if "legend" in names and hasattr(legend, "_mfk_entries"):
             items["legend"] = legend
         items = {name: item for name, item in items.items() if item.get_visible()}
         return _panel.place(self, items, self._get_figure_theme(), renderer)
@@ -267,15 +320,18 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         """Add a legend as `matplotlib.figure.Figure.legend` does.
 
         If the header, the body or the footer of the theme has the item ``"legend"``, the
-        legend goes there, with as many columns as fit. With *loc* or *bbox_to_anchor*, it is
-        placed as in matplotlib.
+        legend goes there, with as many columns as fit, and its entries read from the left
+        to the right. With *loc* or *bbox_to_anchor*, it is placed as in matplotlib. The
+        look is that of `Theme.legend`; each argument wins over it.
         """
         if _has_place(kwargs) or "legend" not in self.theme.names:
-            return super().legend(*args, **kwargs)
+            look = _get_legend_look(self.theme, kwargs)
+            return _finish_legend(super().legend(*args, **look), self.theme)
         if (old := self.__dict__.get("_mfk_legend")) in self.legends:
             old.remove()
-        legend = super().legend(*args, **{**_LEGEND_STYLE, **kwargs})
-        self._mfk_legend = _mark_legend(legend, kwargs)
+        look = _get_legend_look(self.theme, kwargs, item=True)
+        legend = _finish_legend(super().legend(*args, **look), self.theme)
+        self._mfk_legend = _mark_legend(legend, look)
         return self._mfk_legend
 
     @property
@@ -418,7 +474,6 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
 
 
 _LEGEND_STYLE = {
-    "loc": "upper left",
     "borderpad": 0,
     "borderaxespad": 0,
     "frameon": False,
@@ -430,9 +485,32 @@ def _has_place(kwargs: dict[str, Any]) -> bool:
     return bool({"loc", "bbox_to_anchor"} & set(kwargs))
 
 
+def _get_legend_look(
+    theme: Theme, kwargs: dict[str, Any], *, item: bool = False
+) -> dict[str, Any]:
+    """Return the properties of a legend; *item* says that it is one of a row."""
+    look = {**(_LEGEND_STYLE if item else {}), **theme.legend}
+    if item:
+        # the row is its place
+        look["loc"] = "upper left"
+    if {"ncol", "ncols"} & set(kwargs):
+        # matplotlib would take the other name of the theme
+        look = {key: look[key] for key in look if key not in ("ncol", "ncols")}
+    return {**look, **kwargs}
+
+
+def _finish_legend(legend: Any, theme: Theme) -> Any:
+    """Give *legend* the look that matplotlib has no property for."""
+    if theme.square_keys:
+        _artists.square_keys(legend)
+    return legend
+
+
 def _mark_legend(legend: Any, kwargs: dict[str, Any]) -> Any:
     """Make *legend* an item of the kit, which chooses the columns unless given."""
-    legend._mfk_free_columns = not {"ncol", "ncols"} & set(kwargs)
+    legend._mfk_entries = None
+    if not {"ncol", "ncols"} & set(kwargs):
+        legend._mfk_entries = _artists.get_entries(legend)
     return legend
 
 

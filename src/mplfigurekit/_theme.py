@@ -9,6 +9,7 @@ from typing import Any, Literal, cast
 
 import matplotlib.text
 from matplotlib import cbook
+from matplotlib.font_manager import FontProperties
 
 from . import _items
 
@@ -39,7 +40,13 @@ class Theme:
     source_format : str
         Format string of the source line, with ``{}`` for the source.
     text : mapping
-        Properties of all further texts, i.e. those with a name of your own.
+        Properties of all further texts, i.e. those with a name of your own. The title of
+        a single axes has its look from a `Text` in *panel*.
+    legend : mapping
+        `~matplotlib.legend.Legend` properties for each legend of the figure and of its
+        axes, e.g. ``{"handlelength": 1.2, "labelcolor": "linecolor"}``.
+    square_keys : bool
+        If True, the key of a bar or an area in a legend is a square.
     header, footer : list, optional
         Rows from top to bottom: names of texts, `Text`, ``"logo"``, ``"legend"``,
         `Line`, `Space`, or a `Row` with a `Col` for each column. What a figure does not
@@ -87,6 +94,8 @@ class Theme:
     source: Mapping[str, Any] = field(default_factory=dict)
     source_format: str = "Source: {}"
     text: Mapping[str, Any] = field(default_factory=dict)
+    legend: Mapping[str, Any] = field(default_factory=dict)
+    square_keys: bool = False
     header: Sequence[Any] | None = None
     footer: Sequence[Any] | None = None
     body: Any = _items.AXES
@@ -173,7 +182,7 @@ class Theme:
         With *panel*, they are those of a text of a single axes.
         """
         if panel:
-            base = [_PANEL_DEFAULTS.get(name, _DEFAULTS["footnote"]), self.text]
+            base = [_PANEL_DEFAULTS.get(name) or {**_DEFAULTS["footnote"], **self.text}]
             rows = self.panel or ()
         else:
             own = getattr(self, name) if name in _DEFAULTS else self.text
@@ -202,7 +211,7 @@ class Theme:
             for band, rows in (("header", self.header), ("footer", self.footer))
         }
         if self.panel is not None:
-            title = {**_PANEL_DEFAULTS["title"], **self.text}
+            title = _PANEL_DEFAULTS["title"]
             rows["panel"] = [
                 _items.Text("title", **title) if item == "title" else item
                 for item in self.panel
@@ -214,6 +223,7 @@ class Theme:
             self,
             **cast("Any", texts | rows),
             text=_items.scale_font(text, factor),
+            legend=_scale_legend(self.legend, factor),
             margin=(left, bottom, right, top),
             gap=self.gap * factor,
             column_gap=self.column_gap * factor,
@@ -223,3 +233,13 @@ class Theme:
             logo_height=self.logo_height * factor,
         )
         return scaled
+
+
+def _scale_legend(properties: Mapping[str, Any], factor: float) -> dict[str, Any]:
+    """Return *properties* with the font sizes times *factor*; the rest follows them."""
+    scaled = dict(properties)
+    for name in ("fontsize", "title_fontsize"):
+        if scaled.get(name) is not None:
+            size = FontProperties(size=scaled[name]).get_size_in_points()
+            scaled[name] = size * factor
+    return scaled

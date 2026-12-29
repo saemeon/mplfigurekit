@@ -2,7 +2,9 @@
 
 The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-29
+
+Items beside the axes and around each single axes, texts with words of different looks, labels at the ends of lines, and `Frame` for any other box.
 
 ### Added
 - `Theme.body`: items beside, above or below the axes, e.g. a column with the title at its top and the source at its end. The axes are the item `"axes"`. `Figure.body` is its place.
@@ -38,4 +40,5 @@ First version, extracted from [mpl-brandpacker](https://github.com/saemeon/mpl-b
 - `Figure.header` and `Figure.footer`: transforms to draw on them.
 - `apply` for existing figures, and `Axes` to subclass for a house style.
 
+[0.2.0]: https://github.com/saemeon/mplfigurekit/releases/tag/v0.2.0
 [0.1.0]: https://github.com/saemeon/mplfigurekit/releases/tag/v0.1.0

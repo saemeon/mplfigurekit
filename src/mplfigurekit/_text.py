@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, TypeAlias, cast
 import matplotlib.artist
 import matplotlib.text
 from matplotlib import cbook
-from matplotlib.transforms import Bbox, IdentityTransform
+from matplotlib.transforms import Affine2D, Bbox, IdentityTransform
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -38,7 +38,10 @@ class _Piece(NamedTuple):
 
 
 class _Arranged(NamedTuple):
-    box: Bbox
+    """Text in lines: *block* before it is turned and placed, the rest in pixels."""
+
+    block: Bbox
+    place: Affine2D
     pieces: list[_Piece]
     lines: list[TextLine]
 
@@ -108,7 +111,7 @@ class RichText(matplotlib.text.Text):
         """Return the lines, as the text breaks now, from top to bottom.
 
         The box of a line is as high as its share of the text, so the boxes of all lines
-        do not overlap.
+        do not overlap. In a turned text, it is the upright box around the turned line.
         """
         return self._arrange(renderer).lines if self.get_text() else []
 
@@ -139,13 +142,17 @@ class RichText(matplotlib.text.Text):
         figure = cast("Any", self.get_figure(root=True))
         before = figure.dpi
         if dpi is None or dpi == before:
-            return self._arrange(renderer).box
+            return self._get_box(renderer)
         # as matplotlib does: the place of the text can depend on the dpi too
         figure.dpi = dpi
         try:
-            return self._arrange(renderer).box
+            return self._get_box(renderer)
         finally:
             figure.dpi = before
+
+    def _get_box(self, renderer: Any) -> Bbox:
+        arranged = self._arrange(renderer)
+        return _turn_box(arranged.block, arranged.place)
 
     @matplotlib.artist.allow_rasterization
     def draw(self, renderer: Any) -> None:
@@ -155,21 +162,20 @@ class RichText(matplotlib.text.Text):
             return
         if not (self.get_visible() and self.get_text()):
             return
-        box, pieces, _ = self._arrange(renderer)
+        block, place, pieces, _ = self._arrange(renderer)
         if (patch := self.get_bbox_patch()) is not None:
-            patch.set_bounds(*box.bounds)
-            patch.set_transform(IdentityTransform())
+            patch.set_bounds(*block.bounds)
+            patch.set_transform(place)
             patch.set_mutation_scale(renderer.points_to_pixels(self.get_fontsize()))
             patch.draw(renderer)
         for piece in pieces:
             piece.pen.set(text=piece.text, position=(piece.x, piece.baseline))
+            piece.pen.set(rotation=self.get_rotation(), rotation_mode="anchor")
             piece.pen.draw(renderer)
         self.stale = False
 
     def _arrange(self, renderer: Any) -> _Arranged:
         """Bring the text into lines, and return the places in pixels."""
-        if self.get_rotation():
-            raise ValueError("the lines and parts of a turned text have no place")
         ruler = _Ruler(renderer)
         base = self._make_pen({})
         width = self._get_wrap_line_width() if self.get_wrap() else math.inf
@@ -195,35 +201,51 @@ class RichText(matplotlib.text.Text):
             baselines.append(baselines[-1] - low - lead.between - up)
         bottom = baselines[-1] - below[-1] - lead.last
 
-        x, y = self.get_transform().transform(self.get_unitless_position())
-        shift = {"left": 0.0, "center": 0.5, "right": 1.0}
-        left = x - shift[self.get_horizontalalignment()] * max(widths)
-        va = self.get_verticalalignment()
-        anchors = {
-            "top": 0.0,
-            "center": bottom / 2,
-            "center_baseline": baselines[-1] / 2,
-            "bottom": bottom,
-            "baseline": baselines[-1],
-        }
-        top = y - anchors[va]
+        block = Bbox.from_extents(0, bottom, max(widths), 0)
+        place = self._get_placement(block, baselines[-1])
 
+        shift = {"left": 0.0, "center": 0.5, "right": 1.0}
         side = shift[cast("Any", self)._get_multialignment()]
         pieces, shown = [], []
         for line, line_width, baseline, up, down in zip(
             lines, widths, baselines, above, below, strict=True
         ):
-            at = start = left + side * (max(widths) - line_width)
+            at = start = side * (max(widths) - line_width)
             for text, pen in line:
-                pieces.append(_Piece(text, pen, at, top + baseline))
+                pieces.append(_Piece(text, pen, *place.transform((at, baseline))))
                 at += ruler.width(text, pen)
-            place = Bbox.from_extents(
-                start, top + baseline - down, at, top + baseline + up
-            )
+            box = Bbox.from_extents(start, baseline - down, at, baseline + up)
             parts = [(text, dict(looks[id(pen)])) for text, pen in line]
-            shown.append(TextLine(parts, place))
-        box = Bbox.from_extents(left, top + bottom, left + max(widths), top)
-        return _Arranged(box, pieces, shown)
+            shown.append(TextLine(parts, _turn_box(box, place)))
+        return _Arranged(block, place, pieces, shown)
+
+    def _get_placement(self, block: Bbox, baseline: float) -> Affine2D:
+        """Return the transform that turns *block* and brings it to its position.
+
+        The upper left corner of *block* is the origin, and *baseline* is that of the last
+        line. The rules are those of `~matplotlib.text.Text.set_rotation_mode`.
+        """
+        turn = Affine2D().rotate_deg(self.get_rotation())
+        ha, va = self.get_horizontalalignment(), self.get_verticalalignment()
+        mode, own = self.get_rotation_mode(), cast("Any", self)
+        if mode == "xtick":
+            ha = own._ha_for_angle(self.get_rotation())
+        elif mode == "ytick":
+            va = own._va_for_angle(self.get_rotation())
+        # the anchor is a point of the block before it is turned, or of the box around it
+        box = block if mode == "anchor" else _turn_box(block, turn)
+        x = {"left": box.x0, "center": (box.x0 + box.x1) / 2, "right": box.x1}[ha]
+        y = {
+            "top": box.y1,
+            "center": (box.y0 + box.y1) / 2,
+            "center_baseline": box.y1 + baseline / 2,
+            "bottom": box.y0,
+            "baseline": box.y0 + baseline - block.y0,
+        }[va]
+        if mode == "anchor":
+            x, y = turn.transform((x, y))
+        at = self.get_transform().transform(self.get_unitless_position())
+        return turn.translate(at[0] - x, at[1] - y)
 
     def _make_pen(self, look: Mapping[str, Any]) -> matplotlib.text.Text:
         """Return a text of matplotlib with the look of this one, and *look*."""
@@ -239,6 +261,13 @@ class RichText(matplotlib.text.Text):
         pen.set(**look)
         pen.set(ha="left", va="baseline")
         return pen
+
+
+def _turn_box(box: Bbox, transform: Affine2D) -> Bbox:
+    """Return the upright box around *box* after it is turned."""
+    # `transform_bbox` of matplotlib takes two corners only
+    corners = transform.transform(box.corners())
+    return Bbox([corners.min(axis=0), corners.max(axis=0)])
 
 
 def is_plain(content: Any) -> bool:

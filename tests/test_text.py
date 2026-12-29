@@ -279,9 +279,6 @@ def test_wrong_parts_are_errors_at_once():
         fig.set_title([("a", {"color": "nocolour"})])
     with pytest.raises(ValueError, match=r"Theme\.panel"):
         ax.set_title(["a"])
-    turned = add(["a"], rotation=90)[1]
-    with pytest.raises(ValueError, match="turned"):
-        turned.get_window_extent()
 
 
 @pytest.mark.parametrize("kind", ["png", "pdf", "svg"])
@@ -404,6 +401,66 @@ def test_a_text_for_a_figure_of_matplotlib():
     fig.canvas.draw()
     assert (text.get_text(), text.get_color()) == ("a b", "red")
     assert ax.contains_point(text.get_window_extent().p0)
-    text.set_rotation(90)
-    with pytest.raises(ValueError, match="turned"):
-        text.get_lines()
+
+
+# --- turned texts ------------------------------------------------------------
+
+MODES = ["default", "anchor"] if OLD else ["default", "anchor", "xtick", "ytick"]
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("angle", [30, 90, 200, 270])
+def test_turned_parts_without_a_look_have_the_box_of_matplotlib(mode, angle):
+    # anchors that leave out the line spacing in matplotlib 3.10
+    quirks = [("default", "center_baseline")]
+    quirks += [("anchor", "center_baseline"), ("anchor", "baseline")]
+    for va in ("top", "center", "baseline", "bottom", "center_baseline"):
+        for ha in ("left", "center", "right"):
+            look = {"va": va, "ha": ha, "rotation": angle, "rotation_mode": mode}
+            plain = add(WORDS, 120, fontsize=11, **look)[1]
+            parts = add(cut(WORDS, 2, 6), 120, fontsize=11, **look)[1]
+            np.testing.assert_allclose(
+                parts.get_window_extent().extents,
+                plain.get_window_extent().extents,
+                atol=3 if OLD and (mode, va) in quirks else 0.02,
+                err_msg=f"{va} {ha}",
+            )
+
+
+@pytest.mark.parametrize("angle", [30, 90, 270])
+@pytest.mark.parametrize("ha", ["left", "right"])
+def test_a_turned_part_is_drawn_as_the_text(angle, ha):
+    look = {
+        "rotation": angle,
+        "ha": ha,
+        "fontsize": 11,
+        "bbox": {"fc": "yellow", "ec": "red", "pad": 4},
+        "x": 0.501,
+        "y": 0.501,
+    }
+    plain = add(WORDS, 120, **look)[0]
+    parts = add([(WORDS, {})], 120, **look)[0]
+    np.testing.assert_allclose(pixels(parts), pixels(plain), atol=0.02)
+
+
+def test_the_parts_and_the_lines_of_a_turned_text():
+    content = ["one ", ("two", {"color": "red"}), "\nthree"]
+    look = {"size": 20, "va": "bottom", "ha": "left"}
+    level = add(content, **look)[1]
+    fig, text = add(content, rotation=90, **look)
+    # a quarter turn to the left: what was right is up, and what was up is left
+    first, second = (line.box for line in text.get_lines())
+    was_first, was_second = (line.box for line in level.get_lines())
+    assert first.x1 == pytest.approx(second.x0, abs=5)
+    assert first.y0 == second.y0 == pytest.approx(144)
+    for turned, was in ((first, was_first), (second, was_second)):
+        assert (turned.width, turned.height) == pytest.approx((was.height, was.width))
+    # the red word is at the upper end of the first line
+    drawn = pixels(fig)
+    red = (drawn[..., 0] > 0.9) & (drawn[..., 1] < 0.3)
+    rows, columns = np.nonzero(red)
+    one = add("one ", size=20)[1].get_window_extent().width
+    assert 288 - rows.max() - 1 == pytest.approx(144 + one, abs=2.5)
+    # matplotlib 3.10 measures the letters level, on whole pixels, and draws them turned
+    assert 288 - rows.min() == pytest.approx(first.y1, abs=4)
+    assert first.x0 <= columns.min() < columns.max() < first.x1

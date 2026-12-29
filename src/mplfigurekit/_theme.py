@@ -19,9 +19,7 @@ _DEFAULTS: dict[str, dict[str, Any]] = {
     "footnote": {"fontsize": 8, "color": "0.35"},
     "source": {"fontsize": 8, "color": "0.35"},
 }
-_PANEL_DEFAULTS: dict[str, dict[str, Any]] = {
-    "title": {"fontsize": 10, "fontweight": "bold", "color": "0.1"}
-}
+_PANEL_TITLE = {"fontsize": 10, "fontweight": "bold", "color": "0.1"}
 
 
 @dataclass(frozen=True)
@@ -41,8 +39,7 @@ class Theme:
         Format string of the source line, with ``{}`` for the source. It can have parts
         as a text, e.g. ``[("Source:", {"fontweight": "bold"}), " {}"]``.
     text : mapping
-        Properties of all further texts, i.e. those with a name of your own. The title of
-        a single axes has its look from a `Text` in *panel*.
+        Properties of all further texts, i.e. those with a name of your own.
     legend : mapping
         `~matplotlib.legend.Legend` properties for each legend of the figure and of its
         axes, e.g. ``{"handlelength": 1.2, "labelcolor": "linecolor"}``.
@@ -59,6 +56,9 @@ class Theme:
         ``["title", "subtitle", "axes", "legend"]``. The texts come from `Axes.set_title`
         and `Axes.set_text`, and the legend from `Axes.legend`. If None, an axes has the
         title and the legend of matplotlib.
+    panel_title : mapping
+        `~matplotlib.text.Text` properties of the item ``"title"`` in *panel*, and in the
+        rows of a `Frame`. A title without a place in *panel* has the look of matplotlib.
     margin : float or (left, bottom, right, top)
         Distance of the header and the footer from the edges of the figure, in points.
     gap : float
@@ -98,6 +98,7 @@ class Theme:
     footer: Sequence[Any] | None = None
     body: Any = _items.AXES
     panel: Sequence[Any] | None = None
+    panel_title: Mapping[str, Any] = field(default_factory=dict)
     margin: float | tuple[float, float, float, float] = 10
     gap: float = 3
     column_gap: float = 8
@@ -180,7 +181,12 @@ class Theme:
         With *panel*, they are those of a text of a single axes.
         """
         if panel:
-            base = [_PANEL_DEFAULTS.get(name) or {**_DEFAULTS["footnote"], **self.text}]
+            is_title = name == "title"
+            base = (
+                [_PANEL_TITLE, self.panel_title]
+                if is_title
+                else [_DEFAULTS["footnote"], self.text]
+            )
             rows = self.panel or ()
         else:
             own = getattr(self, name) if name in _DEFAULTS else self.text
@@ -198,7 +204,11 @@ class Theme:
         return properties
 
     def scaled(self, factor: float) -> Theme:
-        """Return the theme with all sizes and distances times *factor*."""
+        """Return the theme with all sizes and distances times *factor*.
+
+        A font size with a name, e.g. ``"small"``, is relative to the rcParam
+        ``font.size`` of now.
+        """
         texts = {
             name: _items.scale_font(self.text_properties(name), factor)
             for name in _DEFAULTS
@@ -206,15 +216,14 @@ class Theme:
         text = {**_DEFAULTS["footnote"], **self.text}
         rows = {
             band: None if rows is None else _items.scale(rows, factor)
-            for band, rows in (("header", self.header), ("footer", self.footer))
+            for band, rows in (
+                ("header", self.header),
+                ("panel", self.panel),
+                ("footer", self.footer),
+            )
         }
-        if self.panel is not None:
-            title = _PANEL_DEFAULTS["title"]
-            rows["panel"] = [
-                _items.Text("title", **title) if item == "title" else item
-                for item in self.panel
-            ]
-            rows["panel"] = _items.scale(rows["panel"], factor)
+        # aliases, e.g. "size" for "fontsize", would count as two properties
+        own_title = cbook.normalize_kwargs(dict(self.panel_title), matplotlib.text.Text)
         left, bottom, right, top = (margin * factor for margin in self.margins)
         above, below = (pad * factor for pad in self.pads)
         scaled = replace(
@@ -228,6 +237,7 @@ class Theme:
             column_gap=self.column_gap * factor,
             pad=(above, below),
             body=_items.scale(self.body, factor),
+            panel_title=_items.scale_font({**_PANEL_TITLE, **own_title}, factor),
             panel_pad=self.panel_pad * factor,
             logo_height=self.logo_height * factor,
         )

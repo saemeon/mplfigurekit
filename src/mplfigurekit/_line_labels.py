@@ -19,6 +19,11 @@ _FAR_BESIDE = 2.5
 _FAR_ABOVE = 0.8
 # Room for the leaders, in font sizes.
 _ROOM = 1.2
+# Distance to the axes, end of a leader before the letters, and its width: the same, so
+# that they grow with the labels.
+_PAD = 0.4
+_LEADER_GAP = 0.15
+_LEADER_WIDTH = 0.07
 
 
 class LineLabels(matplotlib.artist.Artist):
@@ -40,7 +45,7 @@ class LineLabels(matplotlib.artist.Artist):
         lines: Iterable[Line2D],
         labels: Iterable[str],
         *,
-        pad: float,
+        pad: float | None,
         leader: bool,
         **kwargs: Any,
     ) -> None:
@@ -58,8 +63,7 @@ class LineLabels(matplotlib.artist.Artist):
             Text(0, 0, label, **look) for look, label in zip(looks, labels, strict=True)
         ]
         self._leaders = [
-            Line2D([], [], color=text.get_color(), linewidth=0.7, alpha=0.6)
-            for text in self.texts
+            Line2D([], [], color=text.get_color(), alpha=0.6) for text in self.texts
         ]
         for child in self.get_children():
             child.set_transform(IdentityTransform())
@@ -115,12 +119,13 @@ class LineLabels(matplotlib.artist.Artist):
             return []
 
         point = root.dpi / 72
-        left = _get_right_edge(ax, view, renderer) + self._pad * point
+        size = max(text.get_fontsize() for _, text, _ in shown) * point
+        pad = _PAD * size if self._pad is None else self._pad * point
+        left = _get_right_edge(ax, view, renderer) + pad
         for _, text, _ in shown:
             text.set(x=left, y=0, ha="left", va="center")
         heights = [text.get_window_extent(renderer).height for _, text, _ in shown]
         centers = spread([end[1] for end, *_ in shown], heights, view.y0, view.y1)
-        size = max(text.get_fontsize() for _, text, _ in shown) * point
         above = max(
             abs(center - end[1])
             for (end, *_), center in zip(shown, centers, strict=True)
@@ -132,8 +137,9 @@ class LineLabels(matplotlib.artist.Artist):
         for (end, text, leader), center in zip(shown, centers, strict=True):
             text.set(x=left, y=center)
             # it ends just before the letters
-            ends = [end[0], left - 1.5 * point], [end[1], center]
+            ends = [end[0], left - _LEADER_GAP * size], [end[1], center]
             leader.set_data(*(ends if with_leaders else ([], [])))
+            leader.set_linewidth(_LEADER_WIDTH * size / point)
         return [(text, leader) for _, text, leader in shown]
 
 

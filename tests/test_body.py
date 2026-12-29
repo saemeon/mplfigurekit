@@ -333,6 +333,24 @@ def test_the_look_of_further_texts_is_not_that_of_a_panel_title():
         assert (note.get_fontsize(), note.get_color()) == (6 * factor, "red")
 
 
+def test_the_theme_has_a_look_for_the_titles_of_panels():
+    look = {"size": 7, "color": "red"}
+    theme = mfk.Theme(panel=PANEL, panel_title=look, title={"color": "blue"})
+    own = dataclasses.replace(theme, panel=[mfk.Text("title", color="green"), "axes"])
+    cases = [
+        (1, theme, "red"),
+        (2, theme.scaled(2), "red"),
+        (2, own.scaled(2), "green"),
+    ]
+    for factor, given, color in cases:
+        fig, (ax,) = make(given)
+        fig.set_title("Figure")
+        title = ax.set_title("Title")
+        assert (title.get_fontsize(), title.get_color()) == (7 * factor, color)
+        assert title.get_fontweight() == "bold"
+        assert fig.texts[0].get_color() == "blue"
+
+
 def test_an_axes_without_the_rows_of_a_panel_is_that_of_matplotlib():
     fig, (ax,) = make(mfk.Theme())
     ax.set_title("Title")

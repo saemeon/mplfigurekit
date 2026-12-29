@@ -82,6 +82,15 @@ def test_the_font_sizes_of_a_legend_are_scaled():
     }
 
 
+def test_a_named_font_size_is_scaled_from_the_size_of_the_body():
+    with mpl.rc_context({"font.size": 9}):
+        theme = mfk.Theme(legend={"fontsize": "small"}, title={"size": "large"})
+        scaled = theme.scaled(2)
+    # small is 5/6 and large is 1.2 of the body
+    assert scaled.legend["fontsize"] == pytest.approx(15, abs=0.01)
+    assert scaled.title["fontsize"] == pytest.approx(21.6)
+
+
 # --- boxes in a column -------------------------------------------------------
 
 
@@ -256,3 +265,29 @@ def test_a_saved_file_has_the_labels_at_their_places():
     copy = pickle.loads(pickle.dumps(fig))
     copy.canvas.draw()
     np.testing.assert_array_equal(np.asarray(copy.canvas.buffer_rgba()), shown)
+
+
+@pytest.mark.parametrize("pad", [None, 6])
+def test_the_distance_and_the_leaders_of_labels_follow_the_font_size(pad):
+    measured = []
+    for size in (10, 20):
+        fig, ax = make()
+        ax.set_axis_off()
+        ax.plot([1, 5, 1.0], label="One")
+        # it ends at the left, so there are leaders
+        ax.plot([1, 4], label="Two")
+        labels = ax.line_label(fontsize=size, pad=pad)
+        fig.canvas.draw()
+        assert len(labels._leaders[0].get_xdata()) == 2
+        left = labels.texts[0].get_window_extent().x0
+        measured.append(
+            [
+                left - ax.get_window_extent().x1,
+                left - labels._leaders[0].get_xdata()[1],
+                labels._leaders[0].get_linewidth(),
+            ]
+        )
+    # 0.4 font sizes or 6 points, and 1.2 font sizes of room for the leaders
+    distance = [4 + 12, 8 + 24] if pad is None else [6 + 12, 6 + 24]
+    expected = [[distance[0], 1.5, 0.7], [distance[1], 3, 1.4]]
+    np.testing.assert_allclose(measured, expected, atol=0.01)

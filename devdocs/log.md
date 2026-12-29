@@ -55,3 +55,8 @@ The owner's rule: the kit is a flow layout around the axes, with rows and column
 
 ## [2026-12-29] decision | Words with a look of their own are parts, not markup
 A text takes a list of parts, `[("Note:", {"fontweight": "bold"}), " In per cent"]`, with the properties of matplotlib. Markup such as `**Note:**` would need rules for escapes, and could not say a colour. One artist, `_text.Text`, breaks the lines itself and lets matplotlib measure and draw each piece, so there is no own font code. Parts without a look have the box that matplotlib gives the text (tested for all alignments and line spacings). A text with parts cannot be turned. In 40 copied designs, three needed bold words; they no longer set the fonts of mathtext.
+
+## [2026-12-29] done | Three gaps that mpl-brandpacker found
+- The distance to the axes, the leaders and their width follow the font size of `line_label`, so a scaled theme enlarges them. A `pad` that is given stays in points.
+- `Theme.panel_title` is the look of the titles of single axes. Before, each theme needed a `Text` in its `panel`.
+- A named font size after `Theme.scaled` was no fault of the kit: "small" is relative to the rcParam `font.size`, and mpl-brandpacker scales before it sets that. Documented and tested.

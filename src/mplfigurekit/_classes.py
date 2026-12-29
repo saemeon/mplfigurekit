@@ -128,7 +128,7 @@ class Axes(matplotlib.axes.Axes):
         lines: Any = None,
         labels: Any = None,
         *,
-        pad: float = 4,
+        pad: float | None = None,
         leader: bool = True,
         **kwargs: Any,
     ) -> LineLabels:
@@ -144,8 +144,8 @@ class Axes(matplotlib.axes.Axes):
             show.
         labels : list of str, optional
             Texts. If None, the labels of the lines.
-        pad : float
-            Distance to the axes, in points.
+        pad : float, optional
+            Distance to the axes, in points. If None, it follows the font size.
         leader : bool
             If True, thin lines lead from the ends of the lines to the labels as soon as
             one label is not beside its line.

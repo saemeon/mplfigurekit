@@ -12,7 +12,7 @@ from matplotlib import cbook
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
-from . import _adopt, _artists, _items, _layout, _panel, _places
+from . import _adopt, _artists, _items, _layout, _panel, _places, _text
 from ._line_labels import LineLabels
 from ._theme import Theme
 
@@ -44,15 +44,20 @@ class Axes(matplotlib.axes.Axes):
         `apply`.
         """
 
-    def set_text(self, name: str, text: str | None, **kwargs: Any) -> Text | None:
+    def set_text(
+        self, name: str, text: _text.Content | None, **kwargs: Any
+    ) -> Text | None:
         """Set a text of this axes by its name.
 
         Parameters
         ----------
         name : str
             Name that `Theme.panel` has, e.g. ``"subtitle"``.
-        text : str or None
-            The text. If empty or None, the text is removed.
+        text : str, list or None
+            The text, or its parts, to give words a look of their own. A part is a
+            string, or a pair of a string and `~matplotlib.text.Text` properties, e.g.
+            ``[("Note:", {"fontweight": "bold"}), " In per cent"]``. If empty or None, the
+            text is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
@@ -74,7 +79,7 @@ class Axes(matplotlib.axes.Axes):
 
     def set_title(
         self,
-        label: str,
+        label: _text.Content,
         fontdict: Any = None,
         loc: Any = None,
         pad: float | None = None,
@@ -93,7 +98,9 @@ class Axes(matplotlib.axes.Axes):
             made = self.set_text("title", label, **kwargs)
             # an empty title is that of matplotlib, since this returns a text always
             return made or super().set_title("")
-        return super().set_title(label, fontdict, loc, pad, y=y, **kwargs)
+        if not _text.is_plain(label):
+            raise ValueError("a title with parts needs the item 'title' in Theme.panel")
+        return super().set_title(cast("str", label), fontdict, loc, pad, y=y, **kwargs)
 
     def get_title(self, loc: Any = "center") -> str:
         """Return the title as `matplotlib.axes.Axes.get_title` does."""
@@ -111,9 +118,9 @@ class Axes(matplotlib.axes.Axes):
         theme = self._get_figure_theme()
         if _has_place(kwargs) or "legend" not in self._get_panel_names():
             look = _get_legend_look(theme, kwargs)
-            return _finish_legend(super().legend(*args, **look), theme)
+            return super().legend(*args, **look)
         look = _get_legend_look(theme, kwargs, item=True)
-        legend = _finish_legend(super().legend(*args, **look), theme)
+        legend = super().legend(*args, **look)
         return _mark_legend(legend, look)
 
     def line_label(
@@ -237,65 +244,76 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
     axes_class: type[Axes] = Axes
     theme: Theme = Theme()
 
-    def set_title(self, title: str | None, **kwargs: Any) -> Text | None:
+    def set_title(self, title: _text.Content | None, **kwargs: Any) -> Text | None:
         """Set the title of the figure, at the top left.
 
         Parameters
         ----------
-        title : str or None
-            Text of the title. If empty or None, the title is removed.
+        title : str, list or None
+            Text of the title, or its parts as for `set_text`. If empty or None, the title is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
         return self._set_text("title", title, kwargs)
 
-    def set_subtitle(self, subtitle: str | None, **kwargs: Any) -> Text | None:
+    def set_subtitle(
+        self, subtitle: _text.Content | None, **kwargs: Any
+    ) -> Text | None:
         """Set the subtitle of the figure, below the title, e.g. the unit.
 
         Parameters
         ----------
-        subtitle : str or None
-            Text of the subtitle. If empty or None, the subtitle is removed.
+        subtitle : str, list or None
+            Text of the subtitle, or its parts as for `set_text`. If empty or None, the subtitle is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
         return self._set_text("subtitle", subtitle, kwargs)
 
-    def set_footnote(self, footnote: str | None, **kwargs: Any) -> Text | None:
+    def set_footnote(
+        self, footnote: _text.Content | None, **kwargs: Any
+    ) -> Text | None:
         """Set the footnote of the figure, at the bottom left above the source.
 
         Parameters
         ----------
-        footnote : str or None
-            Text of the footnote. If empty or None, the footnote is removed.
+        footnote : str, list or None
+            Text of the footnote, or its parts as for `set_text`. If empty or None, the footnote is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
         return self._set_text("footnote", footnote, kwargs)
 
-    def set_source(self, source: str | None, **kwargs: Any) -> Text | None:
+    def set_source(self, source: _text.Content | None, **kwargs: Any) -> Text | None:
         """Set the source line of the figure, at the bottom left.
 
         Parameters
         ----------
-        source : str or None
-            Source, put into `Theme.source_format`. If empty or None, the source line
+        source : str, list or None
+            Source, or its parts as for `set_text`, put into `Theme.source_format`. If empty or None, the source line
             is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
-        line = self.theme.source_format.format(source) if source else None
+        line = None
+        if source is not None and _text.join(source):
+            line = _text.fill(self.theme.source_format, source)
         return self._set_text("source", line, kwargs)
 
-    def set_text(self, name: str, text: str | None, **kwargs: Any) -> Text | None:
+    def set_text(
+        self, name: str, text: _text.Content | None, **kwargs: Any
+    ) -> Text | None:
         """Set any text of the figure by its name.
 
         Parameters
         ----------
         name : str
             Name that the theme has in its header, body or footer, e.g. ``"date"``.
-        text : str or None
-            The text. If empty or None, the text is removed.
+        text : str, list or None
+            The text, or its parts, to give words a look of their own. A part is a
+            string, or a pair of a string and `~matplotlib.text.Text` properties, e.g.
+            ``[("Note:", {"fontweight": "bold"}), " In per cent"]``. If empty or None, the
+            text is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
@@ -326,11 +344,11 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         """
         if _has_place(kwargs) or "legend" not in self.theme.names:
             look = _get_legend_look(self.theme, kwargs)
-            return _finish_legend(super().legend(*args, **look), self.theme)
+            return super().legend(*args, **look)
         if (old := self.__dict__.get("_mfk_legend")) in self.legends:
             old.remove()
         look = _get_legend_look(self.theme, kwargs, item=True)
-        legend = _finish_legend(super().legend(*args, **look), self.theme)
+        legend = super().legend(*args, **look)
         self._mfk_legend = _mark_legend(legend, look)
         return self._mfk_legend
 
@@ -468,7 +486,9 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         if self._mfk_logo is not None:
             self.add_artist(self._mfk_logo)
 
-    def _set_text(self, name: str, text: str | None, kwargs: Any) -> Text | None:
+    def _set_text(
+        self, name: str, text: _text.Content | None, kwargs: Any
+    ) -> Text | None:
         theme = self.theme.text_properties(name)
         return _set_text(self, name, text, theme, kwargs)
 
@@ -499,13 +519,6 @@ def _get_legend_look(
     return {**look, **kwargs}
 
 
-def _finish_legend(legend: Any, theme: Theme) -> Any:
-    """Give *legend* the look that matplotlib has no property for."""
-    if theme.square_keys:
-        _artists.square_keys(legend)
-    return legend
-
-
 def _mark_legend(legend: Any, kwargs: dict[str, Any]) -> Any:
     """Make *legend* an item of the kit, which chooses the columns unless given."""
     legend._mfk_entries = None
@@ -514,7 +527,7 @@ def _mark_legend(legend: Any, kwargs: dict[str, Any]) -> Any:
     return legend
 
 
-def _get_texts(owner: Any) -> dict[str, _artists.Text]:
+def _get_texts(owner: Any) -> dict[str, _text.Text]:
     """Return the texts of a figure or an axes by their names."""
     # An existing object has not run an __init__ of this package, so the attribute may
     # be missing. A text can also be gone, through Text.remove() or clear().
@@ -524,16 +537,21 @@ def _get_texts(owner: Any) -> dict[str, _artists.Text]:
 
 
 def _set_text(
-    owner: Any, name: str, text: str | None, theme: dict[str, Any], kwargs: Any
+    owner: Any,
+    name: str,
+    text: _text.Content | None,
+    theme: dict[str, Any],
+    kwargs: Any,
 ) -> Text | None:
     """Set, replace or remove the text *name* of a figure or an axes."""
     texts = _get_texts(owner)
     if name in texts:
         texts.pop(name).remove()
-    if text:
+    if _text.join(text):
         properties = {**theme, **cbook.normalize_kwargs(kwargs, Text)}
-        made = owner.text(0, 0, text, **properties)
-        _adopt.set_class(made, _artists.Text, _artists.Text)
+        made = owner.text(0, 0, "", **properties)
+        _adopt.set_class(made, _text.Text, _text.Text)
+        made.set_text(text)
         texts[name] = made
     owner._mfk_texts = texts
     owner.stale = True

@@ -1,9 +1,9 @@
 """
-Look of legends, and labels of lines
-====================================
+Legends, labels of lines, and coloured words
+============================================
 
-`Theme` sets the look of all legends once. For lines, names at their ends are often easier
-to read than a legend.
+`Theme` sets the look of all legends once. For lines, names at their ends or coloured words
+in the title are often easier to read than a legend.
 """
 
 import matplotlib.pyplot as plt
@@ -19,13 +19,11 @@ abroad = np.array([30, 33, 12, 18, 35, 47, 55, 62, 68])
 # %%
 # The look of a legend
 # --------------------
-# ``legend`` takes the properties of matplotlib. With ``square_keys``, a bar has a square
-# and a line keeps its line.
+# ``legend`` takes the properties of matplotlib.
 
 theme = mfk.Theme(
     header=["title", mfk.Row("legend", gap=6)],
     legend={"fontsize": 9, "handletextpad": 0.5, "labelcolor": "0.3"},
-    square_keys=True,
 )
 fig, ax = plt.subplots(FigureClass=mfk.Figure, layout="constrained")
 fig.theme = theme
@@ -48,4 +46,33 @@ ax.margins(x=0)
 ax.spines[["top", "right"]].set_visible(False)
 ax.line_label()
 fig.set_title("Passengers in million")
+
+# %%
+# Words with a look of their own
+# ------------------------------
+# A text can be a list of parts. A part is a string, or a string with properties of
+# matplotlib. The text breaks into lines as before.
+
+bold = {"fontweight": "bold"}
+fig, ax = plt.subplots(FigureClass=mfk.Figure, layout="constrained")
+fig.theme = mfk.Theme(
+    title={"wrap": True},
+    footnote={"wrap": True},
+    source_format=[("Source:", bold), " {}"],
+)
+ax.plot(years, day, color="#0b6e4f")
+ax.plot(years, night, color="#d97706")
+fig.set_title(
+    [
+        "More people take the ",
+        ("day train", {"color": "#0b6e4f"}),
+        " than ever, and the ",
+        ("night train", {"color": "#d97706"}),
+        " grows even faster",
+    ]
+)
+fig.set_footnote(
+    [("Note:", bold), " Passengers in million, without journeys to other countries."]
+)
+fig.set_source("Made-up data")
 plt.show()

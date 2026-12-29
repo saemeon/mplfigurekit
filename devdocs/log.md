@@ -49,3 +49,9 @@ For mpltablekit, whose table is narrower than its axes and stands in figures of 
 
 ## [2026-12-29] finding | Faults that mpltablekit and mpl-brandpacker found
 `Theme.text` changed the title of a panel; a text of a `Frame` could not be removed, and an emptied one moved the box to the corner. Mended with tests.
+
+## [2026-12-29] decision | A flow layout around the axes, and nothing else
+The owner's rule: the kit is a flow layout around the axes, with rows and columns that measure their content, and the axes get the rest. What a transform or one call of matplotlib does stays out, unless one needs it all the time. Checked with a legend centred beside the axes and a logo in their corner: plain matplotlib does both in a figure of the kit, so the idea to place items relative to the axes is dropped. `Theme.square_keys` is taken out before it was released: equal `handlelength` and `handleheight` do it for bars. All other public names were checked. Kept although they are only short ways: `set_title`, `set_subtitle`, `set_footnote`, `set_source` and `source_format` (short for `set_text`), the logo of the theme (short for `Image`), and `Theme.legend` (one place, and it is scaled). `Axes.line_label` passes, since the labels move apart by their sizes and reserve room.
+
+## [2026-12-29] decision | Words with a look of their own are parts, not markup
+A text takes a list of parts, `[("Note:", {"fontweight": "bold"}), " In per cent"]`, with the properties of matplotlib. Markup such as `**Note:**` would need rules for escapes, and could not say a colour. One artist, `_text.Text`, breaks the lines itself and lets matplotlib measure and draw each piece, so there is no own font code. Parts without a look have the box that matplotlib gives the text (tested for all alignments and line spacings). A text with parts cannot be turned. In 40 copied designs, three needed bold words; they no longer set the fonts of mathtext.

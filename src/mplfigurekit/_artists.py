@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 import matplotlib.text
 import numpy as np
 from matplotlib.image import BboxImage
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
-from matplotlib.offsetbox import DrawingArea, VPacker
+from matplotlib.offsetbox import VPacker
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import Bbox, IdentityTransform
 
@@ -28,18 +28,6 @@ if TYPE_CHECKING:
 
 # behind the axes and the texts, and behind what a user draws there
 _BLOCK_ZORDER = -2
-
-
-class Text(matplotlib.text.Text):
-    """Text that wraps at a given width, not at the edge of the figure."""
-
-    line_width: float | None = None
-    """Width of a line in points, if the text wraps."""
-
-    def _get_wrap_line_width(self) -> float:
-        if self.line_width is None:
-            return super()._get_wrap_line_width()  # type: ignore[misc]  # ty:ignore[missing-attribute]
-        return self.line_width * cast("Any", self.get_figure(root=True)).dpi / 72
 
 
 class Image(BboxImage):
@@ -209,24 +197,6 @@ def get_entries(legend: Any) -> list[Any]:
     """Return the entries of *legend*, each a box with the key and the label."""
     columns = legend._legend_handle_box.get_children()
     return [entry for column in columns for entry in column.get_children()]
-
-
-def square_keys(legend: Any) -> None:
-    """Make the keys of bars and areas in *legend* squares.
-
-    Beside keys of lines, they keep the width of these, so that the labels are in line.
-    """
-    handles = [handle for handle in legend.legend_handles if handle is not None]
-    alone = all(isinstance(handle, Rectangle) for handle in handles)
-    for entry, handle in zip(get_entries(legend), handles, strict=True):
-        if not isinstance(handle, Rectangle):
-            continue
-        side = handle.get_height()
-        # the key is the first child, or the last one with markerfirst=False
-        key = next(c for c in entry.get_children() if isinstance(c, DrawingArea))
-        if alone:
-            key.width = side
-        handle.set(x=(key.width - side) / 2 - key.xdescent, width=side)
 
 
 def _fit_columns(legend: Any, width: float, renderer: RendererBase) -> None:

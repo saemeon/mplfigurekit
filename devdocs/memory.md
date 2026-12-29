@@ -15,4 +15,7 @@ Gotchas, quirks and "deliberate, not a bug". Curated: rewrite entries as things 
 - The vertical room of a panel leaves out the labels of the y axis. The uppermost one reaches over the edge of the axes, and only the first panel of a row may have labels: the titles would not be in line.
 - `Frame` arranges itself in `get_window_extent` and in `draw`, so its texts have no place that must hold in between.
 - Text widths jump with matplotlib's default hinting at a low dpi. Set `text.hinting` to `no_hinting` before comparing pictures pixel by pixel.
-- `_artists.square_keys` and `get_entries` read private boxes of `Legend`, and `Frame.set_text` sets `Artist._remove_method`. `test_legend.py` and `test_frame.py` guard them.
+- `_artists.get_entries` reads private boxes of `Legend`, and `Frame.set_text` sets `Artist._remove_method`. `test_legend.py` and `test_frame.py` guard them.
+- `_text.Text` with parts takes the height of a line from the whole line in the base look, plus what a part has more. With a fixed line spacing, matplotlib 3.11 centres each line on its letters, so the heights of single words do not add up to it.
+- `Text.get_window_extent(dpi=...)` of matplotlib scales the height but not the width, if the text has no renderer yet. A text with parts scales both.
+- `Text.update_from` of matplotlib leaves out some properties, e.g. the font features and `parse_math`, so `_make_pen` copies them. matplotlib applies font features only to a text of one line, and never to its width.

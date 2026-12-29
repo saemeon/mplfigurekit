@@ -10,7 +10,6 @@ mpl.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
-from matplotlib.patches import Rectangle
 
 import mplfigurekit as mfk
 from mplfigurekit._line_labels import spread
@@ -28,10 +27,6 @@ def make(theme=None, layout="constrained", **kwargs):
     )
     fig.theme = theme or mfk.Theme()
     return fig, ax
-
-
-def keys(legend):
-    return [handle.get_window_extent() for handle in legend.legend_handles]
 
 
 def lefts(legend):
@@ -85,44 +80,6 @@ def test_the_font_sizes_of_a_legend_are_scaled():
         "title_fontsize": 18,
         "handlelength": 1,
     }
-
-
-def test_keys_of_bars_alone_are_squares_without_a_gap():
-    fig, ax = make(mfk.Theme(square_keys=True, legend={"fontsize": 20}))
-    ax.bar([1, 2], [1, 2], label="bars")
-    ax.fill_between([1, 2], [1, 2], label="area")
-    legend = ax.legend()
-    fig.canvas.draw()
-    # the height of a key is 0.7 of the font size, and the text is 0.8 behind it
-    for key, left in zip(keys(legend), lefts(legend), strict=True):
-        assert key.width == pytest.approx(14)
-        assert key.height == pytest.approx(14)
-        assert left - key.x1 == pytest.approx(16, abs=1)
-
-
-@pytest.mark.parametrize("markerfirst", [True, False])
-def test_the_key_of_a_bar_is_in_the_middle_of_that_of_a_line(markerfirst):
-    look = {"fontsize": 20, "markerfirst": markerfirst}
-    fig, ax = make(mfk.Theme(square_keys=True, legend=look))
-    ax.plot([1, 2], label="line")
-    ax.bar([1, 2], [1, 2], label="line")
-    legend = ax.legend()
-    fig.canvas.draw()
-    # legend_handles are in the order of matplotlib: lines first
-    line, bar = keys(legend)
-    assert bar.width == pytest.approx(14)
-    assert (bar.x0 + bar.x1) / 2 == pytest.approx((line.x0 + line.x1) / 2, abs=0.1)
-    first, second = lefts(legend)
-    assert first == pytest.approx(second)
-
-
-def test_keys_are_those_of_matplotlib_by_default():
-    fig, ax = make()
-    ax.bar([1, 2], [1, 2], label="bars")
-    legend = ax.legend(fontsize=20)
-    fig.canvas.draw()
-    assert keys(legend)[0].width == pytest.approx(40)
-    assert isinstance(legend.legend_handles[0], Rectangle)
 
 
 # --- boxes in a column -------------------------------------------------------

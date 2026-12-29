@@ -14,7 +14,8 @@ The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `column_gap` of a `Row`.
 - `Frame`: an artist with rows above and below any box, e.g. that of a table, in any figure of matplotlib.
 - `Image`: an item with an image, e.g. an icon or a second logo.
-- `Theme.legend`: the look of each legend, with the properties of matplotlib. `Theme.square_keys`: squares for bars and areas.
+- `Theme.legend`: the look of each legend, with the properties of matplotlib.
+- Words with a look of their own in each text, e.g. a bold "Note:" or a coloured name in a title: give the text as a list of parts. `Theme.source_format` can have parts too.
 - `Axes.line_label`: labels at the ends of lines, instead of a legend.
 
 ### Changed

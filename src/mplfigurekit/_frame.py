@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib import cbook
 from matplotlib.transforms import Bbox
 
-from . import _artists, _items, _panel
+from . import _items, _panel, _text
 from ._theme import Theme
 
 if TYPE_CHECKING:
@@ -48,23 +48,23 @@ class Frame(matplotlib.artist.Artist):
     ) -> None:
         super().__init__()
         self.box, self.rows, self.theme = box, rows, theme or Theme()
-        self._texts: dict[str, _artists.Text] = {}
+        self._texts: dict[str, _text.Text] = {}
         self._mfk_made: list[Any] = []
         self.set_zorder(3)
         self.set_clip_on(False)
         self._get_theme()  # checks the rows
 
     def set_text(
-        self, name: str, text: str | None, **kwargs: Any
-    ) -> _artists.Text | None:
+        self, name: str, text: _text.Content | None, **kwargs: Any
+    ) -> _text.Text | None:
         """Set a text by its name.
 
         Parameters
         ----------
         name : str
             Name that the rows have, e.g. ``"title"``.
-        text : str or None
-            The text. If empty or None, the text is removed.
+        text : str, list or None
+            The text, or its parts as for `Figure.set_text`. If empty or None, the text is removed.
         **kwargs
             `~matplotlib.text.Text` properties; each wins over the theme.
         """
@@ -72,11 +72,11 @@ class Frame(matplotlib.artist.Artist):
             raise ValueError(f"{name!r} is not a text")
         self._texts.pop(name, None)
         self.stale = True
-        if not text:
+        if not _text.join(text):
             return None
         look = self._get_theme().text_properties(name, panel=True)
-        own = cbook.normalize_kwargs(kwargs, _artists.Text)
-        made = _artists.Text(0, 0, text, **{**look, **own})
+        own = cbook.normalize_kwargs(kwargs, _text.Text)
+        made = _text.Text(0, 0, cast("Any", text), **{**look, **own})
         self._adopt(made)
         # what Artist.remove() calls
         cast("Any", made)._remove_method = self._remove_text

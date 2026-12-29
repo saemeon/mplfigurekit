@@ -8,7 +8,7 @@
 
 **Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends.**
 
-You list the header and the footer in rows and columns, and say what stands beside or above what. When the figure is drawn, the header and the footer get the room they need, and the axes get the rest.
+It is a flow layout around the axes: rows and columns measure their content, and the axes get the rest. You say what stands beside or above what, and the places follow when the figure is drawn.
 
 ![A line chart with a date beside the title, two key figures and the legend in columns, and a source line](https://raw.githubusercontent.com/saemeon/mplfigurekit/main/docs/assets/showcase.png)
 
@@ -84,11 +84,20 @@ plt.show()
 3. **Fill them.** `fig.set_title`, `fig.set_text("date", ...)`, `fig.set_logo` and `fig.legend` set the content, in any order. What a figure does not have takes no room, except a column with a width.
 4. **Draw on them.** `fig.header.transform` and `fig.header["title"].transform` are matplotlib transforms, for a coloured band, a badge or anything else.
 
+A text can have words with a look of their own: `fig.set_footnote([("Note:", {"fontweight": "bold"}), " Made-up data"])`. It breaks into lines as any other text.
+
 `Theme(legend=...)` sets the look of all legends once, and `ax.line_label()` writes the names at the ends of the lines instead.
 
 `Frame` puts such rows around any other box, e.g. an image or a table, in a figure of plain matplotlib.
 
 Distances count from the line of a text, not from its letters. For a tight design, a `gap` can be negative.
+
+## What it does, and what matplotlib does
+
+matplotlib places an item relative to something with a known place, e.g. a legend at the corner of the axes. The kit is for places that depend on the sizes of other items: a title breaks into two lines, and all below it moves down. So it has no function for what a transform or one call of matplotlib does:
+
+- A legend beside the axes: `ax.legend(loc="center left", bbox_to_anchor=(1, 0.5))`.
+- A logo inside the axes: `ax.add_artist(AnchoredOffsetbox("lower right", child=OffsetImage(logo)))`, both from `matplotlib.offsetbox`.
 
 ## Works with
 

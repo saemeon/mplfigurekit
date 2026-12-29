@@ -11,7 +11,7 @@ import matplotlib.text
 from matplotlib import cbook
 from matplotlib.font_manager import FontProperties
 
-from . import _items
+from . import _items, _text
 
 _DEFAULTS: dict[str, dict[str, Any]] = {
     "title": {"fontsize": 13, "fontweight": "bold", "color": "0.1"},
@@ -37,16 +37,15 @@ class Theme:
         `~matplotlib.text.Text` properties. A property that is not given keeps the
         value of the default theme. With ``{"wrap": True}``, a long text breaks into
         lines.
-    source_format : str
-        Format string of the source line, with ``{}`` for the source.
+    source_format : str or list
+        Format string of the source line, with ``{}`` for the source. It can have parts
+        as a text, e.g. ``[("Source:", {"fontweight": "bold"}), " {}"]``.
     text : mapping
         Properties of all further texts, i.e. those with a name of your own. The title of
         a single axes has its look from a `Text` in *panel*.
     legend : mapping
         `~matplotlib.legend.Legend` properties for each legend of the figure and of its
         axes, e.g. ``{"handlelength": 1.2, "labelcolor": "linecolor"}``.
-    square_keys : bool
-        If True, the key of a bar or an area in a legend is a square.
     header, footer : list, optional
         Rows from top to bottom: names of texts, `Text`, ``"logo"``, ``"legend"``,
         `Line`, `Space`, or a `Row` with a `Col` for each column. What a figure does not
@@ -92,10 +91,9 @@ class Theme:
     subtitle: Mapping[str, Any] = field(default_factory=dict)
     footnote: Mapping[str, Any] = field(default_factory=dict)
     source: Mapping[str, Any] = field(default_factory=dict)
-    source_format: str = "Source: {}"
+    source_format: _text.Content = "Source: {}"
     text: Mapping[str, Any] = field(default_factory=dict)
     legend: Mapping[str, Any] = field(default_factory=dict)
-    square_keys: bool = False
     header: Sequence[Any] | None = None
     footer: Sequence[Any] | None = None
     body: Any = _items.AXES
@@ -224,6 +222,7 @@ class Theme:
             **cast("Any", texts | rows),
             text=_items.scale_font(text, factor),
             legend=_scale_legend(self.legend, factor),
+            source_format=_scale_parts(self.source_format, factor),
             margin=(left, bottom, right, top),
             gap=self.gap * factor,
             column_gap=self.column_gap * factor,
@@ -243,3 +242,13 @@ def _scale_legend(properties: Mapping[str, Any], factor: float) -> dict[str, Any
             size = FontProperties(size=scaled[name]).get_size_in_points()
             scaled[name] = size * factor
     return scaled
+
+
+def _scale_parts(content: _text.Content, factor: float) -> _text.Content:
+    """Return *content* with the font sizes of its parts times *factor*."""
+    if _text.is_plain(content):
+        return content
+    return [
+        (run.text, _items.scale_font(run.look, factor))
+        for run in _text.get_runs(content)
+    ]

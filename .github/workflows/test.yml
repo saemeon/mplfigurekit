@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.13", "3.14"]
+        python-version: ["3.11", "3.14"]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,7 +37,7 @@ jobs:
       matrix:
         include:
           - resolution: lowest-direct
-            python-version: "3.13"
+            python-version: "3.11"
           - resolution: highest
             python-version: "3.14"
     steps:

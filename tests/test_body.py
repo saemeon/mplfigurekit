@@ -12,6 +12,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
 import mplfigurekit as mfk
@@ -465,3 +466,15 @@ def test_the_first_draw_of_panels_is_already_right():
     fig.canvas.draw()
     second = [ax.get_position().extents for ax in axs]
     np.testing.assert_allclose(first, second, atol=1e-4)
+
+
+def test_hidden_axis_lines_take_no_room_in_a_panel():
+    fig, (ax,) = make(mfk.Theme(panel=["title", "axes"], panel_pad=0))
+    ax.set_title("Title")
+    # labels of 40 points above the axes, which axis("off") hides
+    ax.tick_params(top=True, labeltop=True, labelsize=40)
+    ax.axis("off")
+    fig.canvas.draw()
+    (title,) = [t for t in fig.findobj(Text) if t.get_text() == "Title"]
+    title = title.get_window_extent()
+    assert title.y0 - ax.get_window_extent().y1 < 10

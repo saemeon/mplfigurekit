@@ -34,3 +34,6 @@ Five charts and two tables, at the size of the original, local and untracked in 
 - More than one image, e.g. licence icons beside the logo. There is one logo.
 - Panels whose headers have a different number of lines: each stands on its axes, so the first lines are not in line. A line break at the end of the shorter title does it.
 - The width of a column in points; now twelfths only.
+
+## [2026-12-29] decision | Python 3.11 and matplotlib 3.10
+The floors of mpltablekit, so that it can use the kit (owner). Below 3.10, `Artist.get_figure` has no `root`, which the core uses everywhere. Before 3.11, matplotlib measures letters in whole pixels, so a window and a PDF differ by up to 2.6 points in a header of seven rows; two tests allow 3.

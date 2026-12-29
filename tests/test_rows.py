@@ -525,7 +525,7 @@ def test_a_saved_file_is_the_same_as_the_window(layout):
     for upper, lower in itertools.pairwise(["title", "subtitle", "legend"]):
         assert box(fig, lower)[3] <= box(fig, upper)[1] + 1e-6
     # letters are as wide as whole pixels in a window, and as they are in a PDF
-    for file, tolerance in {"png": 1e-6, "pdf": 2, "svg": 2}.items():
+    for file, tolerance in {"png": 1e-6, "pdf": 3, "svg": 3}.items():
         fig.savefig(io.BytesIO(), dpi=72, format=file)
         np.testing.assert_allclose(places(fig), first, atol=tolerance)
     # a crop moves the origin, and only that

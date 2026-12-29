@@ -22,7 +22,7 @@ The package is in its alpha stage: its interface may still change.
 pip install mplfigurekit
 ```
 
-It needs Python 3.13 and matplotlib 3.11 or newer.
+It needs Python 3.11 and matplotlib 3.10 or newer.
 
 ## Example
 

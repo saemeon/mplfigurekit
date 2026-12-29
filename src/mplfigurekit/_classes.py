@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import matplotlib.axes
 import matplotlib.figure
@@ -18,6 +18,8 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
     from matplotlib.backend_bases import RendererBase
+
+Drawn = TypeVar("Drawn", bound=matplotlib.figure.Figure | matplotlib.axes.Axes)
 
 
 class Axes(matplotlib.axes.Axes):
@@ -458,9 +460,7 @@ def _set_text(
     return texts.get(name)
 
 
-def apply[T: matplotlib.figure.Figure | matplotlib.axes.Axes](
-    obj: T, figure_class: type[Figure] = Figure
-) -> T:
+def apply(obj: Drawn, figure_class: type[Figure] = Figure) -> Drawn:
     """Give an existing figure and its axes the classes of this package or your own.
 
     The objects stay the same ones; only their classes change. So it works for figures

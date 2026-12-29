@@ -4,6 +4,8 @@ dynamic = ["version"]
 description = "Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, legends"
 keywords = ["matplotlib", "header", "footer", "title", "layout"]
 classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
     "Framework :: Matplotlib",
@@ -14,8 +16,8 @@ license = "MIT"
 authors = [
     { name = "Simon Niederberger", email = "s.niederberger@hotmail.com" },
 ]
-requires-python = ">=3.13"
-dependencies = ["matplotlib>=3.11", "numpy>=2.1"]
+requires-python = ">=3.11"
+dependencies = ["matplotlib>=3.10", "numpy>=2.1"]
 
 [project.urls]
 Homepage = "https://saemeon.github.io/mplfigurekit/"
@@ -67,7 +69,7 @@ include = ["src"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py313"
+target-version = "py311"
 extend-exclude = ["src/mplfigurekit/_version.py"]
 
 [tool.ruff.lint]

@@ -58,7 +58,7 @@ def _get_boxes(ax: Any, renderer: Any) -> tuple[Bbox, Bbox]:
     for twin in ax.get_figure(root=False).axes:
         if twin is not ax and twin.get_position().bounds != place:
             continue
-        if not twin.get_visible():
+        if not (twin.get_visible() and twin.axison):
             continue
         boxes += [axis.get_tightbbox(renderer) for axis in twin._axis_map.values()]
     boxes += [

@@ -631,9 +631,10 @@ def test_a_saved_file_has_the_layout_of_the_window(layout):
         fig.canvas.draw()
     drawn = heights(axs)
     fig.savefig(io.BytesIO())
-    assert heights(axs) == pytest.approx(drawn, abs=0.005)
+    # before 3.11, matplotlib measures letters in whole pixels
+    assert heights(axs) == pytest.approx(drawn, abs=0.008)
     fig.savefig(io.BytesIO(), format="pdf", bbox_inches="tight")
-    assert heights(axs) == pytest.approx(drawn, abs=0.005)
+    assert heights(axs) == pytest.approx(drawn, abs=0.008)
 
 
 def test_a_saved_file_with_subfigures_has_the_layout_of_the_window():

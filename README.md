@@ -80,7 +80,7 @@ plt.show()
 ## The model
 
 1. **Take a figure.** `plt.subplots(FigureClass=mfk.Figure)` makes a new one, and `mfk.apply(fig)` changes an existing one, e.g. of pandas or seaborn.
-2. **Say where things stand.** `Theme(header=[...], footer=[...])` lists the rows from top to bottom. A `Row` puts its children side by side, and a `Col` sets the width and the alignment of one of them. Without rows of your own, the title and the subtitle are above the axes, and the footnote and the source below them.
+2. **Say where things stand.** `Theme(header=[...], footer=[...])` lists the rows from top to bottom. A `Row` puts its children side by side, and a `Col` sets the width and the alignment of one of them. `Theme(body=...)` puts items beside the axes, and `Theme(panel=[...])` around each single one. Without rows of your own, the title and the subtitle are above the axes, and the footnote and the source below them.
 3. **Fill them.** `fig.set_title`, `fig.set_text("date", ...)`, `fig.set_logo` and `fig.legend` set the content, in any order. What a figure does not have takes no room, except a column with a width.
 4. **Draw on them.** `fig.header.transform` and `fig.header["title"].transform` are matplotlib transforms, for a coloured band, a badge or anything else.
 

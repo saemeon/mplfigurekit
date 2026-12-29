@@ -1,18 +1,33 @@
-"""Artists of the header and the footer."""
+"""The artists of the items: how large they are, and how they get to their boxes."""
 
 from __future__ import annotations
 
+import itertools
+import math
 from typing import TYPE_CHECKING, Any, cast
 
 import matplotlib.text
 import numpy as np
 from matplotlib.image import BboxImage, imread
-from matplotlib.transforms import Bbox
+from matplotlib.legend import Legend
+from matplotlib.lines import Line2D
+from matplotlib.offsetbox import VPacker
+from matplotlib.patches import Rectangle
+from matplotlib.transforms import Bbox, IdentityTransform
+
+from ._boxes import Block, Placed, Size
+from ._items import AXES, Line
+from ._items import Text as TextItem
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+
     from matplotlib.backend_bases import RendererBase
 
     from ._theme import Theme
+
+# behind the axes and the texts, and behind what a user draws there
+_BLOCK_ZORDER = -2
 
 
 class Text(matplotlib.text.Text):
@@ -73,3 +88,129 @@ def whole_figure(fig: Any) -> Bbox:
     is kept, but `transFigure` still is the whole figure.
     """
     return fig.transFigure.transform_bbox(Bbox.unit())
+
+
+def fit(artist: Any, width: float, renderer: RendererBase) -> Size:
+    """Fit *artist* into *width* pixels, if it can break into lines; return its size."""
+    point = artist.get_figure(root=True).dpi / 72
+    if isinstance(artist, Logo):
+        height = artist.height * point
+        return Size(artist.width * point, height, height)
+    if isinstance(artist, Legend):
+        _fit_columns(artist, width, renderer)
+        box = artist.get_window_extent(renderer)
+        return Size(box.width, box.height, box.height)
+    artist.set(position=(0, 0), verticalalignment="baseline")
+    # matplotlib would also break a text that just fits
+    artist.line_width = math.inf
+    box = artist.get_window_extent(renderer)
+    if box.width > width + 0.01:
+        artist.line_width = width / point
+        box = artist.get_window_extent(renderer)
+    baseline = artist.get_transform().transform((0, 0))[1]
+    above = min(max(box.y1 - baseline, 0), box.height)
+    return Size(box.width, box.height, above)
+
+
+def draw_on(
+    owner: Any,
+    items: Mapping[str, Any],
+    result: Sequence[Placed | Block],
+    renderer: RendererBase,
+) -> set[str]:
+    """Bring the artists of *items* to their boxes, in pixels.
+
+    Lines and blocks are made on *owner*, a figure or an axes, and used again at the next
+    draw. Returns the names of the items that reach over their limits.
+    """
+    hide(owner)
+    lines, blocks = (_get_made(owner, kind) for kind in (Line2D, Rectangle))
+    too_wide = set()
+    for part in result:
+        if isinstance(part, Block):
+            block = next(blocks)
+            block.set_bounds(part.box.x0, part.box.y0, part.box.width, part.box.height)
+            block.set(facecolor=part.color, visible=True)
+            continue
+        item, box = part.item, part.box
+        if isinstance(item, Line):
+            line, middle = next(lines), (box.y0 + box.y1) / 2
+            line.set_data([box.x0, box.x1], [middle, middle])
+            line.set(linewidth=item.linewidth, color=item.color, visible=True)
+        elif item != AXES:
+            name = item.name if isinstance(item, TextItem) else item
+            _put(items[name], part, renderer)
+            if box.x0 < part.limits[0] - 1 or box.x1 > part.limits[1] + 1:
+                too_wide.add(name)
+    return too_wide
+
+
+def hide(owner: Any) -> None:
+    """Hide the lines and the blocks of the last draw."""
+    for artist in owner.__dict__.get("_mfk_made", ()):
+        artist.set_visible(False)
+
+
+def _put(artist: Any, part: Placed, renderer: RendererBase) -> None:
+    fit(artist, part.room, renderer)
+    box = part.box
+    if isinstance(artist, matplotlib.text.Text):
+        side = ("left", "center", "right")[int(part.side * 2)]
+        artist.set_horizontalalignment(side)
+        now = artist.get_window_extent(renderer)
+        transform = artist.get_transform()
+        x, y = transform.transform((0, 0))
+        moved = x + box.x0 - now.x0, y + box.y1 - now.y1
+        artist.set_position(tuple(transform.inverted().transform(moved)))
+    elif isinstance(artist, Legend):
+        artist.set_bbox_to_anchor((box.x0, box.y1), IdentityTransform())  # type: ignore[arg-type]
+    else:
+        artist.box = Bbox.from_extents(*box)
+
+
+def _get_made(owner: Any, kind: type) -> Iterator[Any]:
+    """Yield the lines or the blocks of the last draw, and make further ones."""
+    # clear() of the owner drops them, so they are looked up in it
+    alive = set(owner.get_children())
+    made = [a for a in owner.__dict__.get("_mfk_made", ()) if a in alive]
+    owner.__dict__["_mfk_made"] = made
+    yield from [artist for artist in made if isinstance(artist, kind)]
+    while True:
+        if kind is Line2D:
+            artist: Any = Line2D([], [], solid_capstyle="butt")
+        else:
+            artist = Rectangle((0, 0), 0, 0, linewidth=0, zorder=_BLOCK_ZORDER)
+        artist.set_transform(IdentityTransform())
+        artist.set_clip_on(False)
+        owner.add_artist(artist)
+        owner.__dict__["_mfk_made"].append(artist)
+        yield artist
+
+
+def _fit_columns(legend: Any, width: float, renderer: RendererBase) -> None:
+    """Give *legend* the most columns that fit into *width*, unless the user has."""
+    if not legend._mfk_free_columns:
+        return
+    box = legend._legend_handle_box
+    columns = box.get_children()
+    entries = [entry for column in columns for entry in column.get_children()]
+    for number in range(len(entries), 0, -1):
+        if len(box.get_children()) != number:
+            # the first columns get one entry more, as in matplotlib
+            sizes = [
+                len(entries) // number + (i < len(entries) % number)
+                for i in range(number)
+            ]
+            ends = list(itertools.accumulate(sizes, initial=0))
+            box._children = [
+                VPacker(
+                    pad=0,
+                    sep=columns[0].sep,
+                    align=columns[0].align,
+                    children=entries[start:end],
+                )
+                for start, end in itertools.pairwise(ends)
+            ]
+            box.set_figure(legend.get_figure(root=False))
+        if legend.get_window_extent(renderer).width <= width:
+            return

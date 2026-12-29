@@ -1,4 +1,4 @@
-"""Place the header and the footer, and fit the rest of a figure between them.
+"""Arrange the items of a figure around its axes, and fit the axes between them.
 
 All of it runs at each draw. So the order of the calls does not matter, and a changed
 text, font or figure size is taken into account.
@@ -7,8 +7,9 @@ text, font or figure size is taken into account.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
+import numpy as np
 from matplotlib import rcParams
 from matplotlib.font_manager import FontProperties
 from matplotlib.layout_engine import (
@@ -17,12 +18,18 @@ from matplotlib.layout_engine import (
     TightLayoutEngine,
 )
 from matplotlib.legend import Legend
-from matplotlib.transforms import Affine2D, Bbox, TransformedBbox
+from matplotlib.transforms import (
+    Affine2D,
+    Bbox,
+    BboxTransformFrom,
+    BboxTransformTo,
+    TransformedBbox,
+)
 
-from . import _adopt, _artists, _rows
+from . import _adopt, _artists, _boxes, _items, _places
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from matplotlib.axes import Axes
     from matplotlib.backend_bases import RendererBase
@@ -33,7 +40,7 @@ if TYPE_CHECKING:
 # Attribute of an axes, a subfigure or a layout engine: its box before the kit moved
 # it, and the box that the kit gave it.
 _BOXES = "_mfk_boxes"
-# Attribute of a figure: transform from the room between header and footer to the figure.
+# Attribute of a figure: transform from the room of the axes to the figure.
 _TO_ROOM = "_mfk_to_room"
 # Attribute of a figure: room in which a layout engine of matplotlib placed the axes.
 _ENGINE_ROOM = "_mfk_engine_room"
@@ -41,55 +48,224 @@ _ENGINE_ROOM = "_mfk_engine_room"
 _HIDDEN = "_mfk_hidden"
 _FULL = Bbox.unit()
 _SAME = 1e-9
+# Most rounds until the axes do not move by more than a small part of the figure.
+_ROUNDS = 6
+_STILL = 1e-4
 
 
 def update(
     fig: Figure,
     items: dict[str, Any],
-    bands: tuple[_rows.Band, _rows.Band],
+    bands: Sequence[_places.Band],
     theme: Theme,
     renderer: RendererBase,
 ) -> None:
-    """Place the header and the footer with *items*, and fit the axes."""
+    """Arrange *items* around the axes, and fit the axes into the room that is left.
+
+    *bands* are those of the header, the body and the footer.
+    """
     names = theme.names
     for name, artist in items.items():
         _show(name, artist, name in names)
     shown = {name: artist for name, artist in items.items() if artist.get_visible()}
-    lines = _rows.get_lines(fig)
-    for line in fig.__dict__.get("_mfk_lines", ()):
-        line.set_visible(False)
-    top, bottom = (
-        _rows.place(fig, at_top, shown, lines, band, theme, renderer)
-        for at_top, band in zip((True, False), bands, strict=True)
+    header, footer = (
+        rows if any(name in shown for name in _items.get_names(rows)) else []
+        for rows in (theme.get_rows("header"), theme.get_rows("footer"))
     )
-    if top + bottom >= 1:
+    # without any item, a figure is that of matplotlib
+    body = theme.body if shown else _items.AXES
+    rows = [*header, body, *footer]
+    # Rows can follow the axes, and the items of a panel break by its width. Both
+    # change the room of the axes in turn, so it is repeated until nothing moves.
+    repeats = theme.panel is not None or any(
+        (getattr(row, "within", None) or theme.within) != "figure"
+        for row in (*header, *footer)
+    )
+    sides = _get_sides(fig, theme, renderer) if repeats else {}
+    for _ in range(_ROUNDS):
+        frame = _arrange(fig, shown, rows, sides, theme, renderer)
+        room = next(p.box for p in frame.result if getattr(p, "item", None) == "axes")
+        fits = room.height > 0 and room.width > 0
+        if fits:
+            before = _get_positions(fig)
+            _fit(fig, room, renderer, run=repeats)
+        if not (repeats and fits):
+            break
+        sides = _get_sides(fig, theme, renderer)
+        if abs(_get_positions(fig) - before).max(initial=0) < _STILL:
+            break
+
+    too_wide = _artists.draw_on(fig, shown, frame.result, renderer)
+    _set_places(fig, bands, (len(header), 1, len(footer)), frame)
+    if too_wide:
         warnings.warn(
-            "The header and the footer leave no room for the axes. Make the figure "
-            "higher or the texts smaller.",
+            f"No room for the full width of {sorted(too_wide)}. Use wrap=True "
+            "for a text, a smaller size or a wider figure.",
+            stacklevel=2,
+        )
+    if not fits:
+        warnings.warn(
+            "The header, the footer and the items beside the axes leave no room for "
+            "the axes. Make the figure larger or the texts smaller.",
             stacklevel=2,
         )
         return
+    if frame.height > _artists.whole_figure(fig).height + 1:
+        warnings.warn(
+            "The items beside the axes are higher than the figure allows. Make the "
+            "figure higher or the texts smaller.",
+            stacklevel=2,
+        )
+    _fit_figure_artists(fig, list(items.values()), _in_figure(fig, room))
 
-    room = Bbox([[0, bottom], [1, 1 - top]])
+
+class _Frame(NamedTuple):
+    """Arranged rows; *height* is what they need without the axes."""
+
+    result: list[_boxes.Placed | _boxes.Block]
+    rows: list[_boxes.Box]
+    height: float
+
+
+def _arrange(
+    fig: Figure,
+    items: dict[str, Any],
+    rows: Sequence[Any],
+    sides: dict[str, tuple[float, float]],
+    theme: Theme,
+    renderer: RendererBase,
+) -> _Frame:
+    """Arrange *rows* on the whole figure."""
+    point = fig.dpi / 72
+    margin = _boxes.Inset(*(distance * point for distance in theme.margins))
+    region = _boxes.Region(
+        box=_boxes.Box(*_artists.whole_figure(fig).extents),
+        margin=margin,
+        axes_margin=margin._replace(bottom=0, top=0)
+        if theme.align_axes and items and _is_laid_out(fig)
+        else _boxes.Inset(),
+        sides=sides,
+        within=theme.within,
+    )
+    arranger = make_arranger(items, theme, theme.pads, point, renderer)
+    boxes = arranger.arrange(rows, region)
+    return _Frame(arranger.result, boxes, arranger.get_height(rows, region))
+
+
+def make_arranger(
+    items: Mapping[str, Any],
+    theme: Theme,
+    pads: tuple[float, ...],
+    point: float,
+    renderer: RendererBase,
+) -> _boxes.Arranger:
+    """Return an arranger for the artists *items*, with the distances of *theme*."""
+
+    def measure(name: str, width: float) -> _boxes.Size:
+        if name not in items:
+            return _boxes.Size()
+        return _artists.fit(items[name], width, renderer)
+
+    above, below = (pad * point for pad in pads)
+    distances = _boxes.Distances(
+        point=point,
+        gap=theme.gap * point,
+        column_gap=theme.column_gap * point,
+        to_axes=(above, below),
+    )
+    return _boxes.Arranger(measure, distances)
+
+
+def _get_sides(
+    fig: Figure, theme: Theme, renderer: RendererBase
+) -> dict[str, tuple[float, float]]:
+    """Return the left and the right inset for each value of ``Row.within``."""
+    whole = _artists.whole_figure(fig)
+    axes = [ax for ax in fig.axes if ax.get_visible()]
+    # this also applies a fixed aspect, so it is before the box of the axes itself
+    outer = [box for ax in axes if (box := ax.get_tightbbox(renderer)) is not None]
+    inner = [ax.get_window_extent(renderer) for ax in axes]
+    left, _, right, _ = (margin * fig.dpi / 72 for margin in theme.margins)
+    sides = {"figure": (left, right)}
+    for within, boxes in (("axes", inner), ("labels", outer)):
+        box = Bbox.union(boxes) if boxes else None
+        sides[within] = (
+            (left, right)
+            if box is None
+            else (max(box.x0 - whole.x0, 0), max(whole.x1 - box.x1, 0))
+        )
+    return sides
+
+
+def _get_positions(fig: Figure) -> np.ndarray:
+    """Return the boxes of all axes, in fractions of the figure."""
+    return np.array([ax.get_position().extents for ax in fig.axes])
+
+
+def _set_places(
+    fig: Figure,
+    bands: Sequence[_places.Band],
+    counts: tuple[int, int, int],
+    frame: _Frame,
+) -> None:
+    """Tell the header, the body and the footer where they are."""
+    whole = _artists.whole_figure(fig)
+    header, body, footer = bands
+    at_body = frame.rows[counts[0]]
+    # without a row, a band has no height
+    top = at_body.y1 if counts[0] else whole.y1
+    bottom = at_body.y0 if counts[2] else whole.y0
+    for band, y0, y1 in (
+        (header, top, whole.y1),
+        (body, at_body.y0, at_body.y1),
+        (footer, whole.y0, bottom),
+    ):
+        band._set(Bbox([[whole.x0, y0], [whole.x1, y1]]), whole)
+        edge = whole.y0 if band is footer else whole.y1
+        for place in band._places.values():
+            place._set(Bbox([[whole.x0, edge], [whole.x1, edge]]), whole)
+    for part in frame.result:
+        if isinstance(part, _boxes.Block) or isinstance(part.item, _items.Line):
+            continue
+        name = part.item if isinstance(part.item, str) else part.item.name
+        band = next(band for band in bands if name in band._names)
+        band._get_place(name)._set(Bbox.from_extents(*part.box), whole)
+
+
+def _in_figure(fig: Figure, box: _boxes.Box) -> Bbox:
+    """Return *box* in fractions of the figure."""
+    whole = _artists.whole_figure(fig)
+    return Bbox.from_extents(*box).transformed(BboxTransformFrom(whole))
+
+
+def _is_laid_out(fig: Figure) -> bool:
+    """Return whether a layout engine of matplotlib places the axes, or has."""
+    known = ConstrainedLayoutEngine | TightLayoutEngine | PlaceHolderLayoutEngine
+    return isinstance(fig.get_layout_engine(), known)
+
+
+def _fit(fig: Figure, box: _boxes.Box, renderer: RendererBase, *, run: bool) -> None:
+    """Fit the axes into *box*, in pixels; with *run*, an engine works at once."""
+    room = _in_figure(fig, box)
     engine: Any = fig.get_layout_engine()
     if isinstance(engine, ConstrainedLayoutEngine | TightLayoutEngine):
-        sides = (0.0, 0.0)
-        if theme.align_axes and (top or bottom):
-            width = _artists.whole_figure(fig).width / fig.dpi * 72
-            padding = _get_side_padding(engine)
-            left, _, right, _ = theme.margins
-            sides = (left - padding) / width, (right - padding) / width
-        _fit_engine(engine, room, sides)
+        # At the edge of the figure, the engine keeps its distance. Elsewhere, the
+        # labels reach the edge of the room.
+        padding = _get_side_padding(engine) / (box.width / fig.dpi * 72)
+        left = padding if room.x0 > _SAME else 0
+        right = padding if room.x1 < 1 - _SAME else 0
+        _fit_engine(engine, room, (-left, -right))
         fig.__dict__[_ENGINE_ROOM] = room
-    else:
-        foreign = not isinstance(engine, PlaceHolderLayoutEngine)
-        if engine is not None and foreign and _differ(room, _FULL):
-            # an engine of another library, e.g. plotnine, knows no `rect`: it lays
-            # out the whole figure once, and its result is scaled
+        if run:
             engine.execute(fig)
-            fig.set_layout_engine("none")
-        _fit_axes(fig, room, renderer)
-    _fit_figure_artists(fig, list(items.values()), room)
+        return
+    foreign = not isinstance(engine, PlaceHolderLayoutEngine)
+    if engine is not None and foreign and _differ(room, _FULL):
+        # an engine of another library, e.g. plotnine, knows no `rect`: it lays
+        # out the whole figure once, and its result is scaled
+        engine.execute(fig)
+        fig.set_layout_engine("none")
+    _fit_axes(fig, room, renderer)
 
 
 def remember_engine(fig: Figure) -> None:
@@ -101,15 +277,10 @@ def remember_engine(fig: Figure) -> None:
     engine: Any = fig.get_layout_engine()
     if not isinstance(engine, ConstrainedLayoutEngine | TightLayoutEngine):
         return
-    original, placed = getattr(engine, _BOXES)
+    room = fig.__dict__.get(_ENGINE_ROOM, _FULL)
     for part in _get_parts(fig):
         box = _get_box(part)
-        y0, y1 = (
-            original.y0 + (y - placed.y0) * original.height / placed.height
-            for y in (box.y0, box.y1)
-        )
-        # `original` is what the engine may use of the room, e.g. through `rect`
-        _remember(part, Bbox([[box.x0, y0], [box.x1, y1]]), box)
+        _remember(part, box.transformed(BboxTransformFrom(room)), box)
 
 
 def _show(name: str, artist: Any, has_place: bool) -> None:
@@ -147,9 +318,9 @@ def _fit_engine(engine: Any, room: Bbox, sides: tuple[float, float]) -> None:
     now = Bbox.from_bounds(*rect) if constrained else Bbox.from_extents(*rect)
     original = _original(engine, now)
     box = _into(original, room)
-    if any(sides):
-        x0, x1 = (sides[0] + x * (1 - sum(sides)) for x in box.intervalx)
-        box = Bbox([[x0, box.y0], [x1, box.y1]])
+    # the insets are fractions of the room; a negative one is a wider rectangle
+    left, right = (side * room.width for side in sides)
+    box = Bbox([[box.x0 + left, box.y0], [box.x1 - right, box.y1]])
     if _differ(box, now):
         engine.set(rect=box.bounds if constrained else box.extents)
     _remember(engine, original, box)
@@ -175,8 +346,8 @@ def _fit_axes(fig: Figure, room: Bbox, renderer: RendererBase) -> None:
         if not any(_differ(a, b) for a, b in zip(before, now, strict=True)):
             return
 
-    # Positions scale, but tick labels and titles do not. Where these reach into the
-    # header or the footer, the axes give way.
+    # Positions scale, but tick labels and titles do not. Where these reach out of the
+    # room, e.g. into the header, the axes give way.
     boxes = [
         box
         for part in parts
@@ -186,10 +357,18 @@ def _fit_axes(fig: Figure, room: Bbox, renderer: RendererBase) -> None:
     if not boxes:
         return
     drawn = Bbox.union(boxes).transformed(fig.transFigure.inverted())
-    below = max(0, room.y0 - drawn.y0) if room.y0 > 0 else 0
-    above = max(0, drawn.y1 - room.y1) if room.y1 < 1 else 0
-    if (below or above) and below + above < room.height:
-        smaller = Bbox([[0, room.y0 + below], [1, room.y1 - above]])
+    left, below = (
+        max(0, a - b) if a > _SAME else 0
+        for a, b in zip(room.min, drawn.min, strict=True)
+    )
+    right, above = (
+        max(0, b - a) if a < 1 - _SAME else 0
+        for a, b in zip(room.max, drawn.max, strict=True)
+    )
+    smaller = Bbox(
+        [[room.x0 + left, room.y0 + below], [room.x1 - right, room.y1 - above]]
+    )
+    if _differ(smaller, room) and smaller.width > 0 and smaller.height > 0:
         _set_boxes(parts, originals, smaller)
 
 
@@ -203,7 +382,7 @@ def _fit_figure_artists(fig: Figure, own: list[Any], room: Bbox) -> None:
         if not _differ(room, _FULL):
             return
         to_room = fig.__dict__[_TO_ROOM] = Affine2D()
-    to_room.clear().scale(1, room.height).translate(0, room.y0)
+    to_room.clear().scale(room.width, room.height).translate(room.x0, room.y0)
     transform = to_room + fig.transSubfigure
     for text in fig.texts:
         if text.get_transform() is fig.transSubfigure and text not in own:
@@ -240,14 +419,19 @@ def _get_parts(fig: Figure) -> list[Any]:
     return [*(ax for ax in fig.axes if ax.get_figure() is fig), *fig.subfigs]
 
 
-def _get_edges(parts: list[Any]) -> list[tuple[float, float]]:
-    """Return where the kit put the lower and upper edges, and where they were."""
+def _get_edges(parts: list[Any]) -> tuple[list[tuple[float, float]], ...]:
+    """Return where the kit put the edges and where they were, for x and for y."""
     boxes = [getattr(part, _BOXES) for part in parts if hasattr(part, _BOXES)]
-    return [
-        edge
-        for original, placed in boxes
-        for edge in ((placed.y0, original.y0), (placed.y1, original.y1))
-    ]
+    return tuple(
+        [
+            (after, before)
+            for original, placed in boxes
+            for after, before in zip(
+                getattr(placed, name), getattr(original, name), strict=True
+            )
+        ]
+        for name in ("intervalx", "intervaly")
+    )
 
 
 def _get_box(part: Any) -> Bbox:
@@ -269,7 +453,7 @@ def _set_box(part: Any, box: Bbox) -> None:
     part.set_in_layout(in_layout)
 
 
-def _original(part: Any, now: Bbox, edges: Sequence[tuple[float, float]] = ()) -> Bbox:
+def _original(part: Any, now: Bbox, edges: Any = ((), ())) -> Bbox:
     """Return the box that *part* has without a header and a footer.
 
     A box that is not the one the kit set comes from the user or from matplotlib,
@@ -281,11 +465,14 @@ def _original(part: Any, now: Bbox, edges: Sequence[tuple[float, float]] = ()) -
         original, placed = getattr(part, _BOXES)
         if not _differ(placed, now):
             return original
-    y0, y1 = (
-        next((before for after, before in edges if abs(after - y) < _SAME), y)
-        for y in (now.y0, now.y1)
+    xs, ys = (
+        [
+            next((before for after, before in known if abs(after - at) < _SAME), at)
+            for at in interval
+        ]
+        for known, interval in zip(edges, (now.intervalx, now.intervaly), strict=True)
     )
-    return Bbox([[now.x0, y0], [now.x1, y1]])
+    return Bbox.from_extents(xs[0], ys[0], xs[1], ys[1])
 
 
 def _remember(part: Any, original: Bbox, placed: Bbox) -> None:
@@ -294,8 +481,7 @@ def _remember(part: Any, original: Bbox, placed: Bbox) -> None:
 
 def _into(box: Bbox, room: Bbox) -> Bbox:
     """Return *box*, given in fractions of *room*, in fractions of the figure."""
-    y0, y1 = (room.y0 + y * room.height for y in (box.y0, box.y1))
-    return Bbox([[box.x0, y0], [box.x1, y1]])
+    return box.transformed(BboxTransformTo(room))
 
 
 def _differ(a: Bbox, b: Bbox) -> bool:

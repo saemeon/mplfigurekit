@@ -1,7 +1,8 @@
-"""Figure and Axes with a header and a footer, to use or to subclass."""
+"""Figure and Axes with items around them, to use or to subclass."""
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 from typing import TYPE_CHECKING, Any, cast
 
@@ -10,10 +11,12 @@ import matplotlib.figure
 from matplotlib import cbook
 from matplotlib.text import Text
 
-from . import _adopt, _artists, _layout, _rows
+from . import _adopt, _artists, _items, _layout, _panel, _places
 from ._theme import Theme
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from matplotlib.backend_bases import RendererBase
 
 
@@ -36,6 +39,103 @@ class Axes(matplotlib.axes.Axes):
         the figure, before anything is drawn in it, and for an existing one in
         `apply`.
         """
+
+    def set_text(self, name: str, text: str | None, **kwargs: Any) -> Text | None:
+        """Set a text of this axes by its name.
+
+        Parameters
+        ----------
+        name : str
+            Name that `Theme.panel` has, e.g. ``"subtitle"``.
+        text : str or None
+            The text. If empty or None, the text is removed.
+        **kwargs
+            `~matplotlib.text.Text` properties; each wins over the theme.
+        """
+        if name in _items.OTHERS:
+            raise ValueError(f"{name!r} is not a text")
+        theme = self._get_figure_theme().text_properties(name, panel=True)
+        return _set_text(self, name, text, theme, kwargs)
+
+    def get_text(self, name: str) -> str:
+        """Return a text of this axes, empty if there is none.
+
+        Parameters
+        ----------
+        name : str
+            Name as for `set_text`, e.g. ``"subtitle"``.
+        """
+        text = _get_texts(self).get(name)
+        return text.get_text() if text else ""
+
+    def set_title(
+        self,
+        label: str,
+        fontdict: Any = None,
+        loc: Any = None,
+        pad: float | None = None,
+        *,
+        y: float | None = None,
+        **kwargs: Any,
+    ) -> Text:
+        """Set the title as `matplotlib.axes.Axes.set_title` does.
+
+        If `Theme.panel` has the item ``"title"``, the title goes there. With *loc*,
+        *pad* or *y*, it is placed as in matplotlib.
+        """
+        own_place = any(value is not None for value in (loc, pad, y))
+        if not own_place and "title" in self._get_panel_names():
+            kwargs = {**(fontdict or {}), **kwargs}
+            made = self.set_text("title", label, **kwargs)
+            # an empty title is that of matplotlib, since this returns a text always
+            return made or super().set_title("")
+        return super().set_title(label, fontdict, loc, pad, y=y, **kwargs)
+
+    def get_title(self, loc: Any = "center") -> str:
+        """Return the title as `matplotlib.axes.Axes.get_title` does."""
+        own = self.get_text("title") if loc == "center" else ""
+        return own or super().get_title(loc)
+
+    def legend(self, *args: Any, **kwargs: Any) -> Any:
+        """Add a legend as `matplotlib.axes.Axes.legend` does.
+
+        If `Theme.panel` has the item ``"legend"``, the legend goes there, with as many
+        columns as fit. With *loc* or *bbox_to_anchor*, it is placed as in matplotlib.
+        """
+        if _has_place(kwargs) or "legend" not in self._get_panel_names():
+            return super().legend(*args, **kwargs)
+        legend = super().legend(*args, **{**_LEGEND_STYLE, **kwargs})
+        return _mark_legend(legend, kwargs)
+
+    def draw(self, renderer: RendererBase) -> None:
+        """Place the items of this axes, then draw it."""
+        self._place_panel(renderer)
+        super().draw(renderer)
+
+    def get_tightbbox(self, renderer: Any = None, *args: Any, **kwargs: Any) -> Any:
+        """Return the box of the axes with its labels and its items."""
+        self._place_panel(renderer)
+        return super().get_tightbbox(renderer, *args, **kwargs)
+
+    def _get_figure_theme(self) -> Theme:
+        # an axes can be in a figure of matplotlib, e.g. through its class alone
+        return getattr(self.get_figure(root=True), "theme", None) or Theme()
+
+    def _get_panel_names(self) -> list[str]:
+        rows = self._get_figure_theme().panel
+        is_colorbar = self.get_label() == "<colorbar>"
+        return [] if rows is None or is_colorbar else list(_items.get_names(rows))
+
+    def _place_panel(self, renderer: Any) -> None:
+        names = self._get_panel_names()
+        items: dict[str, Any] = {
+            name: text for name, text in _get_texts(self).items() if name in names
+        }
+        legend = cast("Any", self.get_legend())
+        if "legend" in names and hasattr(legend, "_mfk_free_columns"):
+            items["legend"] = legend
+        items = {name: item for name, item in items.items() if item.get_visible()}
+        _panel.place(self, items, self._get_figure_theme(), renderer)
 
 
 class _AddStyled:
@@ -63,7 +163,7 @@ class SubFigure(_AddStyled, matplotlib.figure.SubFigure):
 class Figure(_AddStyled, matplotlib.figure.Figure):
     """Figure with a title and a subtitle above its axes, and notes below.
 
-    The header and the footer are as high as their texts, and the axes get the rest.
+    The items around the axes take the room that they need, and the axes get the rest.
     Without texts, the figure looks as in matplotlib. Use it for new figures with
     ``plt.figure(FigureClass=Figure)``, and for existing ones with `apply`.
 
@@ -131,12 +231,12 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         return self._set_text("source", line, kwargs)
 
     def set_text(self, name: str, text: str | None, **kwargs: Any) -> Text | None:
-        """Set any text of the header or the footer by its name.
+        """Set any text of the figure by its name.
 
         Parameters
         ----------
         name : str
-            Name that `Theme.header` or `Theme.footer` has, e.g. ``"date"``.
+            Name that the theme has in its header, body or footer, e.g. ``"date"``.
         text : str or None
             The text. If empty or None, the text is removed.
         **kwargs
@@ -144,42 +244,38 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         """
         if name == "source":
             return self.set_source(text, **kwargs)
-        if name in ("logo", "legend"):
+        if name in _items.OTHERS:
             raise ValueError(f"{name!r} is not a text; use set_logo() or legend()")
         return self._set_text(name, text, kwargs)
 
     def get_text(self, name: str) -> str:
-        """Return a text of the header or the footer, empty if there is none.
+        """Return a text of the figure, empty if there is none.
 
         Parameters
         ----------
         name : str
             Name as for `set_text`, e.g. ``"title"``.
         """
-        text = self._get_texts().get(name)
+        text = _get_texts(self).get(name)
         return text.get_text() if text else ""
 
     def legend(self, *args: Any, **kwargs: Any) -> Any:
         """Add a legend as `matplotlib.figure.Figure.legend` does.
 
-        If the header or the footer of the theme has the item ``"legend"``, the legend
-        goes there, with as many columns as fit. With *loc* or *bbox_to_anchor*, it is
+        If the header, the body or the footer of the theme has the item ``"legend"``, the
+        legend goes there, with as many columns as fit. With *loc* or *bbox_to_anchor*, it is
         placed as in matplotlib.
         """
-        own_place = {"loc", "bbox_to_anchor"} & set(kwargs)
-        if own_place or "legend" not in self.theme.names:
+        if _has_place(kwargs) or "legend" not in self.theme.names:
             return super().legend(*args, **kwargs)
         if (old := self.__dict__.get("_mfk_legend")) in self.legends:
             old.remove()
-        style = {"loc": "upper left", "borderpad": 0, "borderaxespad": 0}
-        kwargs = {**style, "frameon": False, **kwargs}
-        legend = cast("Any", super().legend(*args, **kwargs))
-        legend._mfk_free_columns = not {"ncol", "ncols"} & set(kwargs)
-        self._mfk_legend = legend
-        return legend
+        legend = super().legend(*args, **{**_LEGEND_STYLE, **kwargs})
+        self._mfk_legend = _mark_legend(legend, kwargs)
+        return self._mfk_legend
 
     @property
-    def header(self) -> _rows.Band:
+    def header(self) -> _places.Band:
         """Place of the header, for artists that are drawn on it.
 
         ``fig.header.transform`` maps (0, 0) to its lower left corner and (1, 1) to its
@@ -190,7 +286,12 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         return self._get_band("header")
 
     @property
-    def footer(self) -> _rows.Band:
+    def body(self) -> _places.Band:
+        """Place of the axes and of what is beside them, as `header`."""
+        return self._get_band("body")
+
+    @property
+    def footer(self) -> _places.Band:
         """Place of the footer, as `header`."""
         return self._get_band("footer")
 
@@ -232,22 +333,31 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
     def clear(self, keep_observers: bool = False) -> None:
         """Clear the figure as `matplotlib.figure.Figure.clear` does."""
         super().clear(keep_observers=keep_observers)
-        self._mfk_texts = {}
         self._mfk_logo = self._mfk_own_logo = self._mfk_legend = None
-        self._mfk_lines = []
 
     def draw(self, renderer: RendererBase) -> None:
-        """Place the header and the footer, then draw the figure."""
-        self.update_layout(renderer)
-        self._mfk_is_drawing = True
-        try:
+        """Place the items and the axes, then draw the figure."""
+        with self._drawing():
+            self.update_layout(renderer)
             super().draw(renderer)
-        finally:
-            self._mfk_is_drawing = False
         _layout.remember_engine(self)
 
+    @contextlib.contextmanager
+    def _drawing(self) -> Generator[None]:
+        """Do not answer to changes that the kit makes itself."""
+        # Placing marks the figure as changed, and an interactive window would answer
+        # each draw with another one.
+        callback, self.stale_callback = self.stale_callback, None
+        before = self.__dict__.get("_mfk_is_drawing", False)
+        self._mfk_is_drawing = True
+        try:
+            yield
+        finally:
+            self._mfk_is_drawing = before
+            self.stale_callback = callback
+
     def update_layout(self, renderer: RendererBase) -> None:
-        """Place the header and the footer, and fit the axes.
+        """Place the items around the axes, and fit the axes.
 
         Runs at the start of each draw, more than once while a file is saved. A subclass
         extends it for what depends on the final size of the axes.
@@ -257,19 +367,14 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         renderer : RendererBase
             Renderer of the draw.
         """
-        items: dict[str, Any] = dict(self._get_texts())
+        items: dict[str, Any] = dict(_get_texts(self))
         if (logo := self._get_logo()) is not None:
             items["logo"] = logo
         if (legend := self.__dict__.get("_mfk_legend")) in self.legends:
             items["legend"] = legend
-        # Placing marks the figure as changed, and an interactive window would answer
-        # each draw with another one.
-        callback, self.stale_callback = self.stale_callback, None
-        try:
-            bands = (self.header, self.footer)
+        bands = (self.header, self.body, self.footer)
+        with self._drawing():
             _layout.update(self, items, bands, self._get_theme(), renderer)
-        finally:
-            self.stale_callback = callback
 
     def _get_theme(self) -> Theme:
         """Return the theme, with the corner of the logo of this figure."""
@@ -278,12 +383,12 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
             return self.theme
         return dataclasses.replace(self.theme, logo_corner=logo.theme.logo_corner)
 
-    def _get_band(self, name: Any) -> _rows.Band:
+    def _get_band(self, name: Any) -> _places.Band:
         key = f"_mfk_{name}"
         if key not in self.__dict__:
-            self.__dict__[key] = _rows.Band(self)
+            self.__dict__[key] = _places.Band(self)
         band = self.__dict__[key]
-        band._names = list(_rows.get_names(self._get_theme().get_rows(name)))
+        band._names = list(_items.get_names(self._get_theme().get_rows(name)))
         return band
 
     def _get_logo(self) -> _artists.Logo | None:
@@ -303,25 +408,54 @@ class Figure(_AddStyled, matplotlib.figure.Figure):
         if self._mfk_logo is not None:
             self.add_artist(self._mfk_logo)
 
-    def _get_texts(self) -> dict[str, _artists.Text]:
-        # An existing figure has not run an __init__ of this class, so the attribute
-        # may be missing. A text can also be gone through Text.remove().
-        texts = self.__dict__.setdefault("_mfk_texts", {})
-        return {name: text for name, text in texts.items() if text in self.texts}
-
     def _set_text(self, name: str, text: str | None, kwargs: Any) -> Text | None:
-        texts = self._get_texts()
-        if name in texts:
-            texts.pop(name).remove()
-        if text:
-            theme = self.theme.text_properties(name)
-            properties = {**theme, **cbook.normalize_kwargs(kwargs, Text)}
-            made = cast("Any", self.text(0, 0, text, **properties))
-            _adopt.set_class(made, _artists.Text, _artists.Text)
-            texts[name] = made
-        self._mfk_texts = texts
-        self.stale = True
-        return texts.get(name)
+        theme = self.theme.text_properties(name)
+        return _set_text(self, name, text, theme, kwargs)
+
+
+_LEGEND_STYLE = {
+    "loc": "upper left",
+    "borderpad": 0,
+    "borderaxespad": 0,
+    "frameon": False,
+}
+
+
+def _has_place(kwargs: dict[str, Any]) -> bool:
+    """Return whether the user says where a legend goes."""
+    return bool({"loc", "bbox_to_anchor"} & set(kwargs))
+
+
+def _mark_legend(legend: Any, kwargs: dict[str, Any]) -> Any:
+    """Make *legend* an item of the kit, which chooses the columns unless given."""
+    legend._mfk_free_columns = not {"ncol", "ncols"} & set(kwargs)
+    return legend
+
+
+def _get_texts(owner: Any) -> dict[str, _artists.Text]:
+    """Return the texts of a figure or an axes by their names."""
+    # An existing object has not run an __init__ of this package, so the attribute may
+    # be missing. A text can also be gone, through Text.remove() or clear().
+    texts = owner.__dict__.get("_mfk_texts", {})
+    alive = owner.texts
+    return {name: text for name, text in texts.items() if text in alive}
+
+
+def _set_text(
+    owner: Any, name: str, text: str | None, theme: dict[str, Any], kwargs: Any
+) -> Text | None:
+    """Set, replace or remove the text *name* of a figure or an axes."""
+    texts = _get_texts(owner)
+    if name in texts:
+        texts.pop(name).remove()
+    if text:
+        properties = {**theme, **cbook.normalize_kwargs(kwargs, Text)}
+        made = owner.text(0, 0, text, **properties)
+        _adopt.set_class(made, _artists.Text, _artists.Text)
+        texts[name] = made
+    owner._mfk_texts = texts
+    owner.stale = True
+    return texts.get(name)
 
 
 def apply[T: matplotlib.figure.Figure | matplotlib.axes.Axes](

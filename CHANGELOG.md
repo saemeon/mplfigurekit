@@ -2,6 +2,20 @@
 
 The format is that of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- `Theme.body`: items beside, above or below the axes, e.g. a column with the title at its top and the source at its end. The axes are the item `"axes"`. `Figure.body` is its place.
+- `Theme.panel`: rows above and below each axes, filled with `Axes.set_title`, `Axes.set_text` and `Axes.legend`, with `Theme.panel_pad` as the distance.
+- `facecolor` and `pad` of a `Row` and a `Col`, for a coloured block.
+- `Col(width="auto")`: a column as wide as its children.
+- `within="axes"` or `"labels"` of a `Theme` and a `Row`: rows that start and end with the axes.
+- `Space`: a distance in a column, or all the height that is left.
+- `column_gap` of a `Row`.
+
+### Changed
+- The default rows leave out what has a place elsewhere, instead of an error.
+
 ## [0.1.0] - 2026-12-29
 
 First version, extracted from [mpl-brandpacker](https://github.com/saemeon/mpl-brandpacker).

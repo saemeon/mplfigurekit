@@ -22,3 +22,9 @@ Scripts and pictures are local and untracked, in `tmp/designs`; names and replic
 - A column beside the axes, with a title at its top and a note at its bottom (1).
 - A header, a legend or a letter of one panel (2).
 - Without a footer, the bottom margin does not apply to the axes, unless `align_axes` and a layout engine are on.
+
+## [2026-12-29] decision | One tree, with the axes as an item
+Five wishes (columns as wide as their content, coloured blocks, a column beside the axes, rows aligned with the axes, rows of a panel) come from one change: a figure is `header + body + footer`, and `"axes"` is a leaf that gets the room left (owner: a sharp core instead of special cases). Not a goal: a grid for several axes, which stays with matplotlib. `_rows` became `_items` (values), `_boxes` (geometry), `_artists` (drawing), `_places` and `_panel`.
+
+## [2026-12-29] finding | The tight layout needs several rounds with panels
+At the first draw, an axes was 15 points off, since the width of a panel decides how its legend breaks, and so its height. The layout is now repeated until nothing moves. 54 pictures of mpl-brandpacker are the same as with 0.1.0.

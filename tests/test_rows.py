@@ -81,7 +81,9 @@ def test_margins_gaps_and_pad_are_in_points():
     title = box(fig, "title")
     assert title[0] == pytest.approx(11)
     assert title[3] == pytest.approx(288 - 14)
-    first, second = (line.get_window_extent() for line in fig._mfk_lines[:2])
+    first, second = (
+        line.get_window_extent() for line in fig.__dict__.get("_mfk_made", ())[:2]
+    )
     # the middle of a line of 2 points, 5 below the title; then 20 below that line
     assert first.y0 == pytest.approx(title[1] - 5 - 1, abs=1.1)
     assert first.y0 - second.y0 == pytest.approx(1 + 20 + 2)
@@ -164,7 +166,7 @@ def test_a_header_with_lines_only_is_empty():
     fig.canvas.draw()
     # a text drawn at its right corner stays at the right of the figure
     np.testing.assert_allclose(whole(fig), [0, 288, 360, 288], atol=1e-9)
-    assert not any(line.get_visible() for line in fig._mfk_lines)
+    assert not any(line.get_visible() for line in fig.__dict__.get("_mfk_made", ()))
 
 
 # --- columns -----------------------------------------------------------------
@@ -292,7 +294,7 @@ def test_a_line_fills_its_column():
     fig = make([mfk.Row([mfk.Line(), mfk.Col("a", width=6)], va="center")])
     fig.set_text("a", "a")
     fig.canvas.draw()
-    (line,) = (line for line in fig._mfk_lines if line.get_visible())
+    (line,) = (line for line in fig.__dict__.get("_mfk_made", ()) if line.get_visible())
     assert line.get_xdata() == pytest.approx([10, 10 + 6 * 29 - 8])
 
 
@@ -567,7 +569,7 @@ def test_clear_and_another_theme_start_anew():
         fig.canvas.draw()
     shown = [text.get_text() for text in fig.texts if text.get_visible()]
     assert shown == [WORDS, "Source: Bank"]
-    assert not any(line.get_visible() for line in fig._mfk_lines)
+    assert not any(line.get_visible() for line in fig.__dict__.get("_mfk_made", ()))
     fig.theme = mfk.Theme(header=["title", "subtitle", "date"])
     with pytest.warns(UserWarning, match="legend"):
         fig.legends[0].set_visible(True)

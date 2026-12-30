@@ -16,7 +16,7 @@ Lay out what goes around the axes of a matplotlib figure: titles, notes, logos, 
 
 ## Facts
 - Read `devdocs/memory.md` before larger tasks.
-- mpl-brandpacker depends on this package, never the other way round.
+- mplbrandkit depends on this package, never the other way round.
 - The package touches no global state of matplotlib and knows nothing of pyplot.
 - Everything is placed at draw time, so the order of calls does not matter.
 - Output is figures: look at a chart after a visual change.

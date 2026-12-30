@@ -102,7 +102,7 @@ matplotlib places an item relative to something with a known place, e.g. a legen
 ## Works with
 
 - **[mpltablekit](https://github.com/saemeon/mpltablekit):** the header and the footer go around a table as around a chart.
-- **[mpl-brandpacker](https://github.com/saemeon/mpl-brandpacker):** a whole house style, with colours, fonts and pyplot functions, in one file.
+- **[mplbrandkit](https://github.com/saemeon/mplbrandkit):** a whole house style, with colours, fonts and pyplot functions, in one file.
 
 ## Documentation
 
